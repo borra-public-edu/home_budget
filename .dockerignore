@@ -1,0 +1,28 @@
+# Файлы и каталоги, которые не нужны внутри образа
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+staticfiles/
+.pytest_cache/
+.coverage
+htmlcov/
+.git/
+.gitignore
+.env
+.env.*
+*.log
+.idea/
+*.iml
+.vscode/
+.DS_Store
+# --- Docker (чтобы не копировать конфиги внутрь) ---
+Dockerfile
+docker-compose*.yml
+.dockerignore
+# --- Документация и прочее ---
+*.md
+docs/

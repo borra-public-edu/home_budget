@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Аналитика вкладов — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Аналитика вкладов</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'deposits:list' %}">К вкладам</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="text-muted small">Всего во вкладах</div>
+    <div class="h4 money">{{ data.total|floatformat:2 }} ₽</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="text-muted small">Активных вкладов</div>
+    <div class="h4">{{ data.count }}</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="text-muted small">Средневзвешенная ставка</div>
+    <div class="h4">{{ data.average_rate }}%</div>
+  </div></div></div>
+  <div class="col-md-3"><div class="card"><div class="card-body">
+    <div class="text-muted small">Ожидаемый доход</div>
+    <div class="h4 text-success money">{{ data.expected_income|floatformat:2 }} ₽</div>
+  </div></div></div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="card">
+      <div class="card-header">Вклады по сроку окончания</div>
+      <div class="table-responsive">
+        <table class="table mb-0 align-middle">
+          <thead><tr><th>Банк</th><th>Сумма</th><th>Ставка</th><th>Окончание</th><th class="text-end">Ожидаемый доход</th></tr></thead>
+          <tbody>
+          {% for row in data.rows %}
+            <tr>
+              <td><a href="{% url 'deposits:detail' row.deposit.pk %}">{{ row.deposit.bank }}</a></td>
+              <td class="money">{{ row.balance|floatformat:2 }} ₽</td>
+              <td>{% if row.term %}{{ row.term.interest_rate }}%{% else %}—{% endif %}</td>
+              <td>{% if row.term %}{{ row.term.end_date|date:"d.m.Y" }}{% else %}—{% endif %}</td>
+              <td class="text-end money">{{ row.expected_income|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="5" class="text-muted p-3">Активных вкладов нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header">По банкам</div>
+      <ul class="list-group list-group-flush">
+        {% for bank, amount in data.by_bank %}
+          <li class="list-group-item d-flex justify-content-between">
+            <span>{{ bank }}</span>
+            <strong class="money">{{ amount|floatformat:2 }} ₽</strong>
+          </li>
+        {% empty %}
+          <li class="list-group-item text-muted">Нет данных.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}

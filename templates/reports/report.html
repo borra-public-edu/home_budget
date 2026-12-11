@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Отчёты — Home Budget{% endblock %}
+{% block content %}
+<h1 class="h3 mb-3">Отчёт за период</h1>
+
+<form class="row g-2 mb-4" method="get">
+  <div class="col-auto">
+    <label class="form-label small text-muted mb-1" for="date_from">С</label>
+    <input class="form-control" type="date" id="date_from" name="date_from" value="{{ data.start|date:'Y-m-d' }}">
+  </div>
+  <div class="col-auto">
+    <label class="form-label small text-muted mb-1" for="date_to">По</label>
+    <input class="form-control" type="date" id="date_to" name="date_to" value="{{ data.end|date:'Y-m-d' }}">
+  </div>
+  <div class="col-auto d-flex align-items-end">
+    <button class="btn btn-primary" type="submit">Показать</button>
+  </div>
+</form>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-4"><div class="card"><div class="card-body">
+    <div class="text-muted small">Доходы</div>
+    <div class="h4 text-success money">{{ data.income|floatformat:2 }} ₽</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card"><div class="card-body">
+    <div class="text-muted small">Расходы</div>
+    <div class="h4 text-danger money">{{ data.expense|floatformat:2 }} ₽</div>
+  </div></div></div>
+  <div class="col-md-4"><div class="card"><div class="card-body">
+    <div class="text-muted small">Баланс</div>
+    <div class="h4 money {% if data.balance < 0 %}text-danger{% else %}text-success{% endif %}">{{ data.balance|floatformat:2 }} ₽</div>
+  </div></div></div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="card h-100">
+      <div class="card-header">Динамика по месяцам</div>
+      <div class="card-body"><canvas id="monthlyChart" height="220"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">Расходы по категориям</div>
+      <div class="card-body"><canvas id="categoryChart" height="220"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">Разбивка по категориям</div>
+  <div class="table-responsive">
+    <table class="table mb-0">
+      <thead><tr><th>Тип</th><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
+      <tbody>
+      {% for row in data.by_category %}
+        <tr>
+          <td>{% if row.kind == 'income' %}<span class="badge bg-success">доход</span>{% else %}<span class="badge bg-danger">расход</span>{% endif %}</td>
+          <td>{{ row.category__name }}</td>
+          <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="3" class="text-muted p-3">За период операций нет.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{{ data.chart|json_script:"monthly-data" }}
+{{ data.category_chart|json_script:"category-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const monthly = JSON.parse(document.getElementById('monthly-data').textContent);
+  const categories = JSON.parse(document.getElementById('category-data').textContent);
+
+  new Chart(document.getElementById('monthlyChart'), {
+    type: 'bar',
+    data: {
+      labels: monthly.labels,
+      datasets: [
+        { label: 'Доходы', data: monthly.income, backgroundColor: '#198754' },
+        { label: 'Расходы', data: monthly.expense, backgroundColor: '#dc3545' }
+      ]
+    },
+    options: { responsive: true, scales: { y: { beginAtZero: true } } }
+  });
+
+  new Chart(document.getElementById('categoryChart'), {
+    type: 'doughnut',
+    data: {
+      labels: categories.labels,
+      datasets: [{ data: categories.values, backgroundColor: [
+        '#0d6efd', '#6610f2', '#d63384', '#fd7e14', '#ffc107', '#20c997', '#6c757d', '#dc3545'
+      ] }]
+    },
+    options: { responsive: true }
+  });
+</script>
+{% endblock %}

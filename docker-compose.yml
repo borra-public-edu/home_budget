@@ -1,0 +1,34 @@
+name: home-budget
+
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: home-budget:latest
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    environment:
+      # Обязательно замените на свой случайный ключ в .env
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-insecure-change-me}
+      DJANGO_DEBUG: "0"
+      DJANGO_ALLOWED_HOSTS: ${DJANGO_ALLOWED_HOSTS:-localhost,127.0.0.1}
+      DJANGO_DB_PATH: /app/data/db.sqlite3
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-3}
+    volumes:
+      # База SQLite хранится в именованном томе и переживает перезапуск
+      - db_data:/app/data
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/login/')"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  db_data:

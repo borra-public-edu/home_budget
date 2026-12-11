@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Вклад {{ deposit.bank }} — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">{{ deposit.bank }}</h1>
+  <a class="btn btn-outline-secondary" href="{% url 'deposits:list' %}">К списку</a>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card mb-4">
+      <div class="card-header">О вкладе</div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item d-flex justify-content-between"><span>Счёт</span><strong>{{ deposit.account.name }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Сумма</span><strong class="money">{{ deposit.account.balance|floatformat:2 }} ₽</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Срок</span><strong>{{ deposit.term_months }} мес.</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Статус</span>
+          <strong>
+            {% if deposit.status == 'active' %}активен
+            {% elif deposit.status == 'closed_early' %}закрыт досрочно
+            {% else %}закрыт{% endif %}
+          </strong>
+        </li>
+        <li class="list-group-item d-flex justify-content-between"><span>Автопролонгация</span><strong>{% if deposit.auto_renewal %}да{% else %}нет{% endif %}</strong></li>
+        {% if deposit.closed_at %}
+          <li class="list-group-item d-flex justify-content-between"><span>Дата закрытия</span><strong>{{ deposit.closed_at|date:"d.m.Y" }}</strong></li>
+        {% endif %}
+      </ul>
+      {% if deposit.comment %}
+        <div class="card-body text-muted small">{{ deposit.comment }}</div>
+      {% endif %}
+    </div>
+
+    {% if deposit.status == 'active' %}
+    <div class="card">
+      <div class="card-header">Действия</div>
+      <div class="card-body d-grid gap-2">
+        <a class="btn btn-primary" href="{% url 'deposits:prolong' deposit.pk %}">Продлить вклад</a>
+        <a class="btn btn-outline-success" href="{% url 'deposits:close' deposit.pk %}">Закрыть по окончании срока</a>
+        <a class="btn btn-outline-danger" href="{% url 'deposits:close_early' deposit.pk %}">Закрыть досрочно</a>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card mb-4">
+      <div class="card-header">Текущий срок</div>
+      <div class="card-body">
+        {% if term %}
+          <div class="row text-center">
+            <div class="col"><div class="text-muted small">Начало</div><div class="h5">{{ term.start_date|date:"d.m.Y" }}</div></div>
+            <div class="col"><div class="text-muted small">Окончание</div><div class="h5">{{ term.end_date|date:"d.m.Y" }}</div></div>
+            <div class="col"><div class="text-muted small">Ставка</div><div class="h5">{{ term.interest_rate }}%</div></div>
+            <div class="col"><div class="text-muted small">Срок</div><div class="h5">{{ term.months }} мес.</div></div>
+          </div>
+          <div class="mt-3 text-muted small">
+            Ожидаемый доход за текущий срок: <strong>{{ expected|floatformat:2 }} ₽</strong>.
+            {% if term.accrued_interest %}Уже начислено: {{ term.accrued_interest|floatformat:2 }} ₽.{% endif %}
+          </div>
+        {% else %}
+          <div class="text-muted">Сроки не заданы.</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">История сроков</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Начало</th><th>Окончание</th><th>Срок</th><th>Ставка</th><th class="text-end">Начислено</th><th>Примечание</th></tr></thead>
+          <tbody>
+          {% for item in terms %}
+            <tr>
+              <td>{{ item.start_date|date:"d.m.Y" }}</td>
+              <td>{{ item.end_date|date:"d.m.Y" }}</td>
+              <td>{{ item.months }} мес.</td>
+              <td>{{ item.interest_rate }}%</td>
+              <td class="text-end money">{{ item.accrued_interest|floatformat:2 }} ₽</td>
+              <td>{% if item.closed_early %}<span class="badge bg-warning text-dark">досрочно</span>{% endif %}</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="6" class="text-muted">Истории нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

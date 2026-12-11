@@ -1,0 +1,27 @@
+# Окружение
+.venv/
+venv/
+env/
+ENV/
+.env
+__pycache__/
+*.py[cod]
+*.sqlite3
+db.sqlite3
+
+# Служебное
+.DS_Store
+.vscode/
+staticfiles/*
+!staticfiles/.gitkeep
+.pytest_cache/
+.coverage
+htmlcov/
+
+#pycharm
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+

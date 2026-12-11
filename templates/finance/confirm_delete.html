@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Удаление — Home Budget{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-6">
+    <div class="card border-danger">
+      <div class="card-header text-danger">Подтверждение удаления</div>
+      <div class="card-body">
+        <p>Удалить {{ kind }} «{{ object }}»? Действие нельзя отменить.</p>
+        <form method="post" class="d-flex gap-2">
+          {% csrf_token %}
+          <button class="btn btn-danger" type="submit">Удалить</button>
+          <a class="btn btn-outline-secondary" href="javascript:history.back()">Отмена</a>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

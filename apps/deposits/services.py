@@ -1,0 +1,171 @@
+"""Бизнес-логика вкладов: проценты, пролонгация, закрытие, аналитика."""
+from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+
+from django.db import transaction
+from django.db.models import Sum
+
+from apps.finance.models import Category, Transaction, Transfer
+
+from .models import Deposit
+
+MONEY = Decimal("0.01")
+INTEREST_CATEGORY = "Проценты по вкладам"
+
+
+def interest_amount(amount: Decimal, rate: Decimal, days: int) -> Decimal:
+    """Проценты за срок: сумма × ставка/100 × дни/365."""
+    if days <= 0 or amount <= 0 or rate <= 0:
+        return Decimal("0.00")
+    value = amount * rate / Decimal("100") * Decimal(days) / Decimal("365")
+    return value.quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def accrue_interest(deposit: Deposit, term=None) -> Decimal:
+    """Начисляет и зачисляет проценты на счёт вклада. Повторно не начисляет."""
+    term = term or deposit.current_term
+    if term is None:
+        return Decimal("0.00")
+    if term.accrued_interest > 0:
+        return term.accrued_interest
+
+    interest = interest_amount(deposit.balance, term.interest_rate, term.days)
+    if interest > 0:
+        category, _ = Category.objects.get_or_create(
+            user_id=deposit.user_id,
+            name=INTEREST_CATEGORY,
+            kind=Category.Kind.INCOME,
+        )
+        Transaction.objects.create(
+            user_id=deposit.user_id,
+            account=deposit.account,
+            category=category,
+            kind=Category.Kind.INCOME,
+            amount=interest,
+            date=term.end_date,
+            comment=f"Проценты по вкладу «{deposit.bank}»",
+        )
+    term.accrued_interest = interest
+    term.save(update_fields=["accrued_interest"])
+    return interest
+
+
+@transaction.atomic
+def prolong_deposit(deposit: Deposit, new_rate: Decimal | None = None):
+    """Закрывает текущий срок и открывает новый на то же число дней.
+
+    Новый срок начинается в дату окончания предыдущего. Длительность берётся
+    из поля вклада `term_days`, поэтому «месяц плюс день» сохраняется и при
+    пролонгации. Проценты за истёкший срок зачисляются на счёт вклада.
+    """
+    if deposit.status != Deposit.Status.ACTIVE:
+        raise ValueError("Продлить можно только активный вклад.")
+    old_term = deposit.current_term
+    if old_term is None:
+        raise ValueError("У вклада нет срока.")
+
+    accrued = accrue_interest(deposit, old_term)
+
+    new_start = old_term.end_date
+    term_days = deposit.term_days or old_term.days
+    new_end = new_start + timedelta(days=term_days)
+    rate = old_term.interest_rate if new_rate is None else new_rate
+
+    new_term = deposit.terms.create(
+        start_date=new_start,
+        end_date=new_end,
+        interest_rate=rate,
+    )
+    return new_term, accrued
+
+
+@transaction.atomic
+def close_deposit(
+    deposit: Deposit,
+    target_account=None,
+    early: bool = False,
+    close_date: date | None = None,
+) -> Decimal:
+    """Закрывает вклад. При досрочном закрытии проценты не начисляются.
+
+    Тело вклада переводится на target_account, счёт вклада обнуляется.
+    """
+    if deposit.status != Deposit.Status.ACTIVE:
+        raise ValueError("Закрыть можно только активный вклад.")
+    term = deposit.current_term
+    if term is None:
+        raise ValueError("У вклада нет срока.")
+
+    closed_at = close_date or (date.today() if early else term.end_date)
+    interest = Decimal("0.00")
+    if early:
+        term.closed_early = True
+    else:
+        interest = accrue_interest(deposit, term)
+
+    if target_account is not None and deposit.account.balance > 0:
+        Transfer.objects.create(
+            user_id=deposit.user_id,
+            from_account=deposit.account,
+            to_account=target_account,
+            amount=deposit.account.balance,
+            date=closed_at,
+            comment=f"Возврат вклада «{deposit.bank}»",
+        )
+
+    term.save(update_fields=["closed_early"])
+    deposit.status = Deposit.Status.CLOSED_EARLY if early else Deposit.Status.CLOSED
+    deposit.closed_at = closed_at
+    deposit.save(update_fields=["status", "closed_at"])
+    deposit.account.is_active = False
+    deposit.account.save(update_fields=["is_active"])
+    return interest
+
+
+def deposit_analytics(user) -> dict:
+    """Сводка по активным вкладам пользователя."""
+    deposits = list(
+        Deposit.objects.filter(user=user, status=Deposit.Status.ACTIVE)
+        .select_related("account")
+        .prefetch_related("terms")
+    )
+    rows = []
+    total = Decimal("0.00")
+    expected = Decimal("0.00")
+    weighted = Decimal("0.00")
+    by_bank: dict[str, Decimal] = {}
+
+    for deposit in deposits:
+        term = deposit.current_term
+        balance = deposit.account.balance
+        total += balance
+        by_bank[deposit.bank] = by_bank.get(deposit.bank, Decimal("0.00")) + balance
+        if term:
+            income = interest_amount(balance, term.interest_rate, term.days)
+            expected += income
+            weighted += balance * term.interest_rate
+        rows.append(
+            {
+                "deposit": deposit,
+                "term": term,
+                "balance": balance,
+                "expected_income": (
+                    interest_amount(balance, term.interest_rate, term.days)
+                    if term
+                    else Decimal("0.00")
+                ),
+            }
+        )
+
+    rows.sort(key=lambda r: (r["term"].end_date if r["term"] else date.max))
+    average_rate = (weighted / total) if total else Decimal("0.00")
+
+    return {
+        "rows": rows,
+        "count": len(rows),
+        "total": total,
+        "expected_income": expected,
+        "average_rate": average_rate.quantize(Decimal("0.01")),
+        "by_bank": sorted(by_bank.items(), key=lambda item: -item[1]),
+        "nearest": rows[:5],
+    }

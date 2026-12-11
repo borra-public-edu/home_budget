@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} — Home Budget{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-6">
+    <div class="card">
+      <div class="card-header">{{ title }}</div>
+      <div class="card-body">
+        <p class="text-muted small">
+          Будет создан отдельный счёт типа «Вклад». Укажите конкретную дату закрытия:
+          срок хранится в днях, а на экранах показывается в месяцах с округлением.
+          Проценты начисляются в конце срока и зачисляются на счёт вклада.
+        </p>
+        <form method="post">
+          {% csrf_token %}
+          {% include "includes/form.html" %}
+          <div class="d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Добавить вклад</button>
+            <a class="btn btn-outline-secondary" href="{% url 'deposits:list' %}">Отмена</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

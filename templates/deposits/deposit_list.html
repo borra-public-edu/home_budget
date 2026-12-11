@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Вклады — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Вклады</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'deposits:analytics' %}">Аналитика</a>
+    <a class="btn btn-primary" href="{% url 'deposits:create' %}">+ Вклад</a>
+  </div>
+</div>
+
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if status == 'active' %}active{% endif %}" href="?status=active">Активные</a></li>
+  <li class="nav-item"><a class="nav-link {% if status == 'closed' %}active{% endif %}" href="?status=closed">Закрытые</a></li>
+  <li class="nav-item"><a class="nav-link {% if status == 'all' %}active{% endif %}" href="?status=all">Все</a></li>
+</ul>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle">
+      <thead>
+        <tr><th>Банк</th><th>Счёт</th><th class="text-end">Сумма</th><th>Ставка</th><th>Срок</th><th>Окончание срока</th><th>Статус</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for deposit in deposits %}
+        <tr>
+          <td><a href="{% url 'deposits:detail' deposit.pk %}">{{ deposit.bank }}</a></td>
+          <td>{{ deposit.account.name }}</td>
+          <td class="text-end money">{{ deposit.account.balance|floatformat:2 }} ₽</td>
+          <td>{% if deposit.current_term %}{{ deposit.current_term.interest_rate }}%{% else %}—{% endif %}</td>
+          <td>{{ deposit.term_months }} мес.</td>
+          <td>{% if deposit.current_term %}{{ deposit.current_term.end_date|date:"d.m.Y" }}{% else %}—{% endif %}</td>
+          <td>
+            {% if deposit.status == 'active' %}<span class="badge bg-success">активен</span>
+            {% elif deposit.status == 'closed_early' %}<span class="badge bg-warning text-dark">закрыт досрочно</span>
+            {% else %}<span class="badge bg-secondary">закрыт</span>{% endif %}
+          </td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'deposits:detail' deposit.pk %}">Открыть</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="text-muted p-3">Вкладов нет.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+<p class="text-muted small mt-2 mb-0">Список отсортирован по дате окончания: ближайшие сверху.</p>
+{% endblock %}

@@ -1,0 +1,44 @@
+"""Главная страница (дашборд)."""
+from datetime import date
+
+from django.contrib.auth.decorators import login_required
+from django.shortcuts import render
+
+from apps.budgets.services import budget_rows
+from apps.deposits.models import Deposit
+from apps.finance.services import month_bounds, period_totals
+
+
+@login_required
+def dashboard(request):
+    today = date.today()
+    start, end = month_bounds(today)
+    totals = period_totals(request.user, start, end)
+
+    accounts = list(request.user.accounts.select_related().all())
+    accounts_total = sum((account.balance for account in accounts), 0)
+
+    deposits = list(
+        Deposit.objects.filter(user=request.user, status=Deposit.Status.ACTIVE)
+        .select_related("account")
+        .prefetch_related("terms")
+    )
+    deposits.sort(
+        key=lambda d: (d.current_term.end_date if d.current_term else date.max)
+    )
+
+    return render(
+        request,
+        "dashboard.html",
+        {
+            "period": start,
+            "totals": totals,
+            "accounts": accounts,
+            "accounts_total": accounts_total,
+            "deposits": deposits[:5],
+            "budgets": budget_rows(request.user, start),
+            "recent": request.user.transactions.select_related(
+                "account", "category"
+            )[:8],
+        },
+    )

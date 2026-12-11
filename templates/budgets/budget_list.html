@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Бюджеты — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Бюджеты на {{ period|date:"F Y" }}</h1>
+  <a class="btn btn-primary" href="{% url 'budgets:create' %}">+ Бюджет</a>
+</div>
+
+<form class="row g-2 mb-3" method="get">
+  <div class="col-auto">
+    <input class="form-control" type="month" name="month" value="{{ period|date:'Y-m' }}">
+  </div>
+  <div class="col-auto"><button class="btn btn-outline-primary" type="submit">Показать</button></div>
+</form>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle">
+      <thead>
+        <tr><th>Категория</th><th class="text-end">Лимит</th><th class="text-end">Потрачено</th><th class="text-end">Осталось</th><th style="width: 25%">Исполнение</th><th></th></tr>
+      </thead>
+      <tbody>
+      {% for row in rows %}
+        <tr>
+          <td>{{ row.budget.category.name }}</td>
+          <td class="text-end money">{{ row.budget.limit_amount|floatformat:2 }} ₽</td>
+          <td class="text-end money">{{ row.spent|floatformat:2 }} ₽</td>
+          <td class="text-end money {% if row.remaining < 0 %}text-danger{% endif %}">{{ row.remaining|floatformat:2 }} ₽</td>
+          <td>
+            <div class="progress">
+              <div class="progress-bar {% if row.is_over %}bg-danger{% elif row.percent > 80 %}bg-warning{% else %}bg-success{% endif %}"
+                   style="width: {% if row.percent > 100 %}100{% else %}{{ row.percent }}{% endif %}%"></div>
+            </div>
+            <div class="small text-muted">{{ row.percent }}%</div>
+          </td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'budgets:update' row.budget.pk %}">Изменить</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'budgets:delete' row.budget.pk %}">Удалить</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="text-muted p-3">Бюджетов на этот месяц нет.</td></tr>
+      {% endfor %}
+      </tbody>
+      {% if rows %}
+      <tfoot>
+        <tr class="table-light">
+          <th>Итого</th>
+          <th class="text-end money">{{ total_limit|floatformat:2 }} ₽</th>
+          <th class="text-end money">{{ total_spent|floatformat:2 }} ₽</th>
+          <th colspan="3"></th>
+        </tr>
+      </tfoot>
+      {% endif %}
+    </table>
+  </div>
+</div>
+{% endblock %}

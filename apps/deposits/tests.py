@@ -1,0 +1,218 @@
+from datetime import date
+from decimal import Decimal
+
+from django.contrib.auth.models import User
+from django.test import TestCase
+from django.urls import reverse
+
+from apps.finance.models import Account, Category, Transaction, Transfer
+
+from .models import Deposit, DepositTerm, days_to_months
+from .services import close_deposit, deposit_analytics, interest_amount, prolong_deposit
+
+
+class DepositServiceTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("carol", password="pass12345")
+        self.account = Account.objects.create(
+            user=self.user,
+            name="Вклад",
+            type=Account.Type.DEPOSIT,
+            initial_balance=Decimal("100000.00"),
+        )
+        self.target = Account.objects.create(user=self.user, name="Карта")
+        self.deposit = Deposit.objects.create(
+            user=self.user, account=self.account, bank="Банк", term_days=366
+        )
+        self.term = DepositTerm.objects.create(
+            deposit=self.deposit,
+            start_date=date(2024, 1, 1),
+            end_date=date(2025, 1, 1),
+            interest_rate=Decimal("10.000"),
+        )
+
+    def test_days_to_months_rounds_to_whole_months(self):
+        self.assertEqual(days_to_months(28), 1)
+        self.assertEqual(days_to_months(31), 1)
+        self.assertEqual(days_to_months(32), 1)
+        self.assertEqual(days_to_months(61), 2)
+        self.assertEqual(days_to_months(365), 12)
+        self.assertEqual(days_to_months(366), 12)
+
+    def test_interest_amount(self):
+        self.assertEqual(
+            interest_amount(Decimal("100000.00"), Decimal("10"), 366),
+            Decimal("10027.40"),
+        )
+
+    def test_prolongation_credits_interest_and_keeps_term(self):
+        new_term, accrued = prolong_deposit(self.deposit, Decimal("8"))
+
+        self.assertEqual(accrued, Decimal("10027.40"))
+        self.assertEqual(self.account.balance, Decimal("110027.40"))
+        self.assertTrue(
+            Transaction.objects.filter(
+                account=self.account,
+                kind=Category.Kind.INCOME,
+                amount=Decimal("10027.40"),
+            ).exists()
+        )
+        self.assertEqual(new_term.start_date, date(2025, 1, 1))
+        self.assertEqual(new_term.end_date, date(2026, 1, 2))
+        self.assertEqual((new_term.end_date - new_term.start_date).days, 366)
+        self.assertEqual(new_term.interest_rate, Decimal("8.000"))
+        self.assertEqual(self.deposit.terms.count(), 2)
+
+    def test_early_close_gives_no_interest(self):
+        interest = close_deposit(
+            self.deposit, target_account=self.target, early=True
+        )
+
+        self.assertEqual(interest, Decimal("0.00"))
+        self.assertEqual(Transaction.objects.count(), 0)
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, Deposit.Status.CLOSED_EARLY)
+        self.assertEqual(self.target.balance, Decimal("100000.00"))
+        self.assertFalse(self.account.is_active)
+        self.assertTrue(self.deposit.current_term.closed_early)
+
+    def test_full_close_credits_interest_and_returns_body(self):
+        interest = close_deposit(self.deposit, target_account=self.target)
+
+        self.assertEqual(interest, Decimal("10027.40"))
+        self.assertEqual(self.target.balance, Decimal("110027.40"))
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.status, Deposit.Status.CLOSED)
+        self.assertEqual(self.deposit.closed_at, date(2025, 1, 1))
+
+    def test_analytics_totals(self):
+        second_account = Account.objects.create(
+            user=self.user,
+            name="Вклад 2",
+            type=Account.Type.DEPOSIT,
+            initial_balance=Decimal("50000.00"),
+        )
+        second = Deposit.objects.create(
+            user=self.user, account=second_account, bank="Другой банк", term_days=182
+        )
+        DepositTerm.objects.create(
+            deposit=second,
+            start_date=date(2024, 2, 1),
+            end_date=date(2024, 8, 1),
+            interest_rate=Decimal("5"),
+        )
+
+        data = deposit_analytics(self.user)
+        self.assertEqual(data["count"], 2)
+        self.assertEqual(data["total"], Decimal("150000.00"))
+        self.assertEqual(data["by_bank"][0][0], "Банк")
+        self.assertEqual(data["by_bank"][1][0], "Другой банк")
+
+
+class DepositViewTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user("dave", password="pass12345")
+        self.client.force_login(self.user)
+        self.target_account = Account.objects.create(user=self.user, name="Карта")
+
+    def _create_deposit(self, name, end_date):
+        account = Account.objects.create(
+            user=self.user,
+            name=name,
+            type=Account.Type.DEPOSIT,
+            initial_balance=Decimal("1000.00"),
+        )
+        deposit = Deposit.objects.create(
+            user=self.user,
+            account=account,
+            bank=name,
+            term_days=(end_date - date(2024, 1, 1)).days,
+        )
+        DepositTerm.objects.create(
+            deposit=deposit,
+            start_date=date(2024, 1, 1),
+            end_date=end_date,
+            interest_rate=Decimal("10"),
+        )
+        return deposit
+
+    def test_list_is_sorted_by_end_date(self):
+        late = self._create_deposit("Поздний", date(2026, 12, 1))
+        early = self._create_deposit("Ранний", date(2026, 3, 1))
+        response = self.client.get(reverse("deposits:list"))
+        content = response.content.decode()
+        self.assertLess(content.index(early.bank), content.index(late.bank))
+
+    def test_create_prolong_and_close_pages(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        for url in [
+            reverse("deposits:list"),
+            reverse("deposits:detail", args=[deposit.pk]),
+            reverse("deposits:prolong", args=[deposit.pk]),
+            reverse("deposits:close", args=[deposit.pk]),
+            reverse("deposits:close_early", args=[deposit.pk]),
+            reverse("deposits:analytics"),
+            reverse("deposits:create"),
+        ]:
+            self.assertEqual(self.client.get(url).status_code, 200, url)
+
+    def test_create_deposit_view(self):
+        response = self.client.post(
+            reverse("deposits:create"),
+            {
+                "account_name": "Мой вклад",
+                "bank": "Сбер",
+                "amount": "100000.00",
+                "interest_rate": "10.5",
+                "start_date": "2026-01-01",
+                "end_date": "2027-01-01",
+                "auto_renewal": "on",
+            },
+        )
+        deposit = Deposit.objects.get(bank="Сбер")
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        self.assertEqual(deposit.account.type, Account.Type.DEPOSIT)
+        self.assertEqual(deposit.account.balance, Decimal("100000.00"))
+        self.assertEqual(deposit.term_days, 365)
+        self.assertEqual(deposit.current_term.end_date, date(2027, 1, 1))
+
+    def test_create_deposit_requires_end_date_after_start(self):
+        response = self.client.post(
+            reverse("deposits:create"),
+            {
+                "account_name": "Ошибочный вклад",
+                "bank": "Сбер",
+                "amount": "100000.00",
+                "interest_rate": "10.5",
+                "start_date": "2026-01-01",
+                "end_date": "2026-01-01",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(Deposit.objects.filter(bank="Сбер").exists())
+        self.assertContains(response, "Дата закрытия должна быть позже даты открытия.")
+
+    def test_prolong_view_credits_interest(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]), {"new_rate": "8"}
+        )
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.terms.count(), 2)
+        self.assertTrue(
+            Transaction.objects.filter(
+                account=deposit.account, kind=Category.Kind.INCOME
+            ).exists()
+        )
+
+    def test_close_early_view(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.post(
+            reverse("deposits:close_early", args=[deposit.pk]),
+            {"target_account": self.target_account.pk},
+        )
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
+        self.assertFalse(Transaction.objects.exists())

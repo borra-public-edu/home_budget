@@ -1,0 +1,140 @@
+{% extends "base.html" %}
+{% block title %}Главная — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Обзор за {{ period|date:"F Y" }}</h1>
+  <a class="btn btn-primary" href="{% url 'finance_operations:create' %}">+ Операция</a>
+</div>
+
+<div class="row g-3 mb-4">
+  <div class="col-md-3">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small">Доходы за месяц</div>
+      <div class="h4 text-success money">{{ totals.income|floatformat:2 }} ₽</div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small">Расходы за месяц</div>
+      <div class="h4 text-danger money">{{ totals.expense|floatformat:2 }} ₽</div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small">Итог за месяц</div>
+      <div class="h4 money {% if totals.balance < 0 %}text-danger{% else %}text-success{% endif %}">
+        {{ totals.balance|floatformat:2 }} ₽
+      </div>
+    </div></div>
+  </div>
+  <div class="col-md-3">
+    <div class="card h-100"><div class="card-body">
+      <div class="text-muted small">Всего на счетах</div>
+      <div class="h4 money">{{ accounts_total|floatformat:2 }} ₽</div>
+    </div></div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
+        <span>Счета</span>
+        <a href="{% url 'finance_accounts:list' %}">Все счета</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Счёт</th><th>Тип</th><th class="text-end">Баланс</th></tr></thead>
+          <tbody>
+          {% for account in accounts %}
+            <tr>
+              <td>{{ account.name }}</td>
+              <td>{{ account.get_type_display }}</td>
+              <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted">Счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between">
+        <span>Последние операции</span>
+        <a href="{% url 'finance_operations:list' %}">Все операции</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Дата</th><th>Категория</th><th>Счёт</th><th class="text-end">Сумма</th></tr></thead>
+          <tbody>
+          {% for t in recent %}
+            <tr>
+              <td>{{ t.date|date:"d.m.Y" }}</td>
+              <td>{{ t.category.name }}</td>
+              <td>{{ t.account.name }}</td>
+              <td class="text-end money {% if t.kind == 'income' %}text-success{% else %}text-danger{% endif %}">
+                {% if t.kind == 'income' %}+{% else %}−{% endif %}{{ t.amount|floatformat:2 }} ₽
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted">Операций пока нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
+        <span>Ближайшие вклады</span>
+        <a href="{% url 'deposits:list' %}">Все вклады</a>
+      </div>
+      <ul class="list-group list-group-flush">
+        {% for deposit in deposits %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <a href="{% url 'deposits:detail' deposit.pk %}">{{ deposit.bank }}</a>
+              <div class="small text-muted">{{ deposit.account.name }}</div>
+            </div>
+            <div class="text-end">
+              <div class="money">{{ deposit.account.balance|floatformat:2 }} ₽</div>
+              {% if deposit.current_term %}
+                <div class="small text-muted">до {{ deposit.current_term.end_date|date:"d.m.Y" }}</div>
+              {% endif %}
+            </div>
+          </li>
+        {% empty %}
+          <li class="list-group-item text-muted">Активных вкладов нет.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header d-flex justify-content-between">
+        <span>Бюджеты на месяц</span>
+        <a href="{% url 'budgets:list' %}">Настроить</a>
+      </div>
+      <div class="card-body">
+        {% for row in budgets %}
+          <div class="mb-3">
+            <div class="d-flex justify-content-between small">
+              <span>{{ row.budget.category.name }}</span>
+              <span class="money">{{ row.spent|floatformat:2 }} / {{ row.budget.limit_amount|floatformat:2 }} ₽</span>
+            </div>
+            <div class="progress mt-1">
+              <div class="progress-bar {% if row.is_over %}bg-danger{% elif row.percent > 80 %}bg-warning{% else %}bg-success{% endif %}"
+                   style="width: {{ row.percent }}%"></div>
+            </div>
+          </div>
+        {% empty %}
+          <div class="text-muted">Бюджеты не заданы. <a href="{% url 'budgets:create' %}">Создать</a></div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

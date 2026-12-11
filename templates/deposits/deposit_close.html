@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Закрытие вклада — Home Budget{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-6">
+    <div class="card {% if early %}border-danger{% endif %}">
+      <div class="card-header {% if early %}text-danger{% endif %}">
+        {% if early %}Досрочное закрытие{% else %}Закрытие вклада{% endif %} «{{ deposit.bank }}»
+      </div>
+      <div class="card-body">
+        <p>
+          Сумма к возврату: <strong class="money">{{ deposit.account.balance|floatformat:2 }} ₽</strong>
+        </p>
+        {% if early %}
+          <div class="alert alert-warning">
+            При досрочном закрытии проценты не начисляются — доход по вкладу будет равен нулю.
+          </div>
+        {% else %}
+          <div class="alert alert-info">
+            При закрытии по окончании срока проценты за текущий срок будут начислены.
+          </div>
+        {% endif %}
+        <form method="post">
+          {% csrf_token %}
+          {% include "includes/form.html" %}
+          <div class="d-flex gap-2">
+            <button class="btn {% if early %}btn-danger{% else %}btn-success{% endif %}" type="submit">
+              {% if early %}Закрыть досрочно{% else %}Закрыть вклад{% endif %}
+            </button>
+            <a class="btn btn-outline-secondary" href="{% url 'deposits:detail' deposit.pk %}">Отмена</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

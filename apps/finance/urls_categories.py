@@ -1,0 +1,12 @@
+from django.urls import path
+
+from . import views
+
+app_name = "finance_categories"
+
+urlpatterns = [
+    path("", views.category_list, name="list"),
+    path("new/", views.category_create, name="create"),
+    path("<int:pk>/edit/", views.category_update, name="update"),
+    path("<int:pk>/archive/", views.category_archive, name="archive"),
+]
