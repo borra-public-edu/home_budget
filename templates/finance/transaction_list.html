@@ -25,7 +25,7 @@
     <select class="form-select" name="account">
       <option value="">Все счета</option>
       {% for account in accounts %}
-        <option value="{{ account.pk }}" {% if account_id == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.name }}</option>
+        <option value="{{ account.pk }}" {% if account_id == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.display_name }}</option>
       {% endfor %}
     </select>
   </div>
@@ -48,7 +48,7 @@
             {% else %}<span class="badge bg-danger">расход</span>{% endif %}
           </td>
           <td>{{ t.category.name }}</td>
-          <td>{{ t.account.name }}</td>
+          <td>{{ t.account.display_name }}</td>
           <td class="small text-muted">{{ t.comment }}</td>
           <td class="text-end money {% if t.kind == 'income' %}text-success{% else %}text-danger{% endif %}">
             {% if t.kind == 'income' %}+{% else %}−{% endif %}{{ t.amount|floatformat:2 }} ₽

@@ -19,6 +19,18 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         queryset=Bank.objects.none(),
         help_text="Банк выбирается из справочника банков.",
     )
+    account_number = forms.CharField(
+        label="Номер / последние 4 цифры",
+        max_length=4,
+        help_text="4 цифры номера счёта или карты.",
+    )
+    account_comment = forms.CharField(
+        label="Комментарий к счёту",
+        max_length=128,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="До 128 символов.",
+    )
     amount = forms.DecimalField(
         label="Сумма вклада, ₽", max_digits=12, decimal_places=2, min_value=Decimal("0.01")
     )
@@ -41,7 +53,9 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         label="Автопролонгация по договору", required=False
     )
     comment = forms.CharField(
-        label="Комментарий", required=False, widget=forms.Textarea(attrs={"rows": 2})
+        label="Комментарий к вкладу",
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
     )
 
     def __init__(self, user, *args, **kwargs):
@@ -50,6 +64,12 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         self.fields["account_name"].initial = "Вклад"
         self.fields["bank"].queryset = Bank.objects.filter(user=user)
         self._apply_bootstrap()
+
+    def clean_account_number(self):
+        number = self.cleaned_data["account_number"].strip()
+        if len(number) != 4 or not number.isdigit():
+            raise forms.ValidationError("Номер должен состоять ровно из 4 цифр.")
+        return number
 
     def clean(self):
         cleaned = super().clean()
@@ -67,16 +87,20 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         start_date = data["start_date"]
         end_date = data["end_date"]
         term_days = (end_date - start_date).days
-        account = Account.objects.create(
+        account = Account(
             user=self.user,
             name=data["account_name"],
             type=Account.Type.DEPOSIT,
+            bank=data["bank"],
+            number=data["account_number"],
+            comment=data["account_comment"],
             initial_balance=data["amount"],
         )
+        account.full_clean()
+        account.save()
         deposit = Deposit.objects.create(
             user=self.user,
             account=account,
-            bank=data["bank"],
             term_days=term_days,
             auto_renewal=data["auto_renewal"],
             comment=data["comment"],

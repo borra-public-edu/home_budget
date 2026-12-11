@@ -126,7 +126,7 @@ def deposit_analytics(user) -> dict:
     """Сводка по активным вкладам пользователя."""
     deposits = list(
         Deposit.objects.filter(user=user, status=Deposit.Status.ACTIVE)
-        .select_related("account", "bank")
+        .select_related("account__bank")
         .prefetch_related("terms")
     )
     rows = []

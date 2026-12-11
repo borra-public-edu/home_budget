@@ -9,12 +9,12 @@
 <div class="card">
   <div class="table-responsive">
     <table class="table mb-0 align-middle">
-      <thead><tr><th>Название</th><th>Вкладов</th><th></th></tr></thead>
+      <thead><tr><th>Название</th><th>Счетов</th><th></th></tr></thead>
       <tbody>
       {% for bank in banks %}
         <tr>
           <td>{{ bank.name }}</td>
-          <td>{{ bank.deposit_count }}</td>
+          <td>{{ bank.account_count }}</td>
           <td class="text-end">
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'finance_banks:update' bank.pk %}">Изменить</a>
             <a class="btn btn-sm btn-outline-danger" href="{% url 'finance_banks:delete' bank.pk %}">Удалить</a>

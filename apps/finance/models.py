@@ -3,6 +3,7 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import RegexValidator
 from django.db import models
 from django.db.models import Q, Sum
 
@@ -39,6 +40,7 @@ class Account(models.Model):
         CASH = "cash", "Наличные"
         CARD = "card", "Карта"
         DEPOSIT = "deposit", "Вклад"
+        BANK_ACCOUNT = "bank_account", "Банковский счёт"
         OTHER = "other", "Другое"
 
     user = models.ForeignKey(
@@ -51,6 +53,30 @@ class Account(models.Model):
     type = models.CharField(
         "Тип", max_length=20, choices=Type.choices, default=Type.CASH
     )
+    bank = models.ForeignKey(
+        Bank,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="accounts",
+        verbose_name="Банк",
+        help_text="Для типов «Карта», «Вклад» и «Банковский счёт».",
+    )
+    number = models.CharField(
+        "Номер / последние 4 цифры",
+        max_length=4,
+        blank=True,
+        default="",
+        validators=[RegexValidator(r"^\d{4}$", "Введите ровно 4 цифры.")],
+        help_text="4 цифры. Для типов «Карта», «Вклад» и «Банковский счёт».",
+    )
+    comment = models.CharField(
+        "Комментарий",
+        max_length=128,
+        blank=True,
+        default="",
+        help_text="До 128 символов.",
+    )
     initial_balance = models.DecimalField(
         "Начальный баланс", max_digits=12, decimal_places=2, default=Decimal("0.00")
     )
@@ -62,8 +88,31 @@ class Account(models.Model):
         verbose_name_plural = "Счета"
         ordering = ["name", "id"]
 
-    def __str__(self) -> str:
+    @property
+    def display_name(self) -> str:
+        """Название счёта с последними 4 цифрами номера, если они заданы."""
+        if self.number:
+            return f"{self.name} ({self.number})"
         return self.name
+
+    def __str__(self) -> str:
+        return self.display_name
+
+    def clean(self) -> None:
+        errors = {}
+        requires_bank = self.type in {
+            self.Type.CARD,
+            self.Type.DEPOSIT,
+            self.Type.BANK_ACCOUNT,
+        }
+        if requires_bank and not self.bank_id:
+            errors["bank"] = "Выберите банк для этого типа счёта."
+        if requires_bank and not self.number:
+            errors["number"] = "Укажите последние 4 цифры номера."
+        if self.number and (len(self.number) != 4 or not self.number.isdigit()):
+            errors["number"] = "Номер должен состоять ровно из 4 цифр."
+        if errors:
+            raise ValidationError(errors)
 
     @property
     def balance(self) -> Decimal:

@@ -17,7 +17,7 @@ from .services import (
 
 def _get_deposit(request, pk) -> Deposit:
     return get_object_or_404(
-        Deposit.objects.select_related("account", "bank"), pk=pk, user=request.user
+        Deposit.objects.select_related("account__bank"), pk=pk, user=request.user
     )
 
 
@@ -26,7 +26,7 @@ def deposit_list(request):
     status = request.GET.get("status", "active")
     deposits = list(
         Deposit.objects.filter(user=request.user)
-        .select_related("account", "bank")
+        .select_related("account__bank")
         .prefetch_related("terms")
     )
     if status == "closed":

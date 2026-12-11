@@ -25,7 +25,7 @@
       {% for deposit in deposits %}
         <tr>
           <td>{{ deposit.bank }}</td>
-          <td><a href="{% url 'finance_accounts:update' deposit.account.pk %}">{{ deposit.account.name }}</a></td>
+          <td><a href="{% url 'finance_accounts:update' deposit.account.pk %}">{{ deposit.account.display_name }}</a></td>
           <td class="text-end money">{{ deposit.account.balance|floatformat:2 }} ₽</td>
           <td>{% if deposit.current_term %}{{ deposit.current_term.interest_rate }}%{% else %}—{% endif %}</td>
           <td>{{ deposit.term_months }} мес.</td>

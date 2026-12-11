@@ -42,12 +42,6 @@ class Deposit(models.Model):
         verbose_name="Счёт вклада",
         limit_choices_to={"type": Account.Type.DEPOSIT},
     )
-    bank = models.ForeignKey(
-        Bank,
-        on_delete=models.PROTECT,
-        related_name="deposits",
-        verbose_name="Банк",
-    )
     term_days = models.PositiveIntegerField(
         "Срок, дней",
         default=365,
@@ -67,7 +61,12 @@ class Deposit(models.Model):
         ordering = ["-created_at"]
 
     def __str__(self) -> str:
-        return f"{self.bank}: {self.account.name}"
+        return f"{self.bank}: {self.account.display_name}"
+
+    @property
+    def bank(self) -> Bank | None:
+        """Банк вклада — банк его счёта."""
+        return self.account.bank
 
     @property
     def current_term(self):
@@ -86,8 +85,6 @@ class Deposit(models.Model):
         errors = {}
         if self.term_days is not None and self.term_days <= 0:
             errors["term_days"] = "Срок должен быть больше нуля."
-        if self.bank_id and self.bank.user_id != self.user_id:
-            errors["bank"] = "Банк принадлежит другому пользователю."
         if self.account_id:
             if self.account.user_id != self.user_id:
                 errors["account"] = "Счёт принадлежит другому пользователю."

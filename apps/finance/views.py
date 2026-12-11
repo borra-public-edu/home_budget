@@ -94,7 +94,7 @@ def account_delete(request, pk):
 
 @login_required
 def bank_list(request):
-    banks = request.user.banks.annotate(deposit_count=Count("deposits"))
+    banks = request.user.banks.annotate(account_count=Count("accounts"))
     return render(request, "finance/bank_list.html", {"banks": banks})
 
 
@@ -137,8 +137,8 @@ def bank_delete(request, pk):
         except ProtectedError:
             messages.error(
                 request,
-                "Нельзя удалить банк: по нему есть вклады. "
-                "Сначала удалите или измените связанные вклады.",
+                "Нельзя удалить банк: по нему есть счета. "
+                "Сначала удалите или измените связанные счета.",
             )
         return redirect("finance_banks:list")
     return render(

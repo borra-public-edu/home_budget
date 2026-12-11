@@ -54,17 +54,18 @@ class DataSmokeTests(TestCase):
             date=date(2026, 3, 10),
             comment="Покупка",
         )
+        self.bank = Bank.objects.create(user=self.user, name="Тест-банк")
         self.deposit_account = Account.objects.create(
             user=self.user,
             name="Вклад",
             type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="1234",
             initial_balance=Decimal("50000.00"),
         )
-        self.bank = Bank.objects.create(user=self.user, name="Тест-банк")
         self.deposit = Deposit.objects.create(
             user=self.user,
             account=self.deposit_account,
-            bank=self.bank,
             term_days=365,
         )
         self.deposit.terms.create(

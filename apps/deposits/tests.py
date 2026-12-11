@@ -14,16 +14,18 @@ from .services import close_deposit, deposit_analytics, interest_amount, prolong
 class DepositServiceTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("carol", password="pass12345")
+        self.bank = Bank.objects.create(user=self.user, name="Банк")
         self.account = Account.objects.create(
             user=self.user,
             name="Вклад",
             type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="1234",
             initial_balance=Decimal("100000.00"),
         )
         self.target = Account.objects.create(user=self.user, name="Карта")
-        self.bank = Bank.objects.create(user=self.user, name="Банк")
         self.deposit = Deposit.objects.create(
-            user=self.user, account=self.account, bank=self.bank, term_days=366
+            user=self.user, account=self.account, term_days=366
         )
         self.term = DepositTerm.objects.create(
             deposit=self.deposit,
@@ -87,15 +89,17 @@ class DepositServiceTests(TestCase):
         self.assertEqual(self.deposit.closed_at, date(2025, 1, 1))
 
     def test_analytics_totals(self):
+        second_bank = Bank.objects.create(user=self.user, name="Другой банк")
         second_account = Account.objects.create(
             user=self.user,
             name="Вклад 2",
             type=Account.Type.DEPOSIT,
+            bank=second_bank,
+            number="5678",
             initial_balance=Decimal("50000.00"),
         )
-        second_bank = Bank.objects.create(user=self.user, name="Другой банк")
         second = Deposit.objects.create(
-            user=self.user, account=second_account, bank=second_bank, term_days=182
+            user=self.user, account=second_account, term_days=182
         )
         DepositTerm.objects.create(
             deposit=second,
@@ -123,12 +127,13 @@ class DepositViewTests(TestCase):
             user=self.user,
             name=name,
             type=Account.Type.DEPOSIT,
+            bank=bank,
+            number="1234",
             initial_balance=Decimal("1000.00"),
         )
         deposit = Deposit.objects.create(
             user=self.user,
             account=account,
-            bank=bank,
             term_days=(end_date - date(2024, 1, 1)).days,
         )
         DepositTerm.objects.create(
@@ -154,7 +159,7 @@ class DepositViewTests(TestCase):
         content = response.content.decode()
         account_url = reverse("finance_accounts:update", args=[deposit.account_id])
         self.assertIn(
-            f'<a href="{account_url}">{deposit.account.name}</a>', content
+            f'<a href="{account_url}">{deposit.account.display_name}</a>', content
         )
         self.assertNotIn(
             f'<a href="{reverse("deposits:detail", args=[deposit.pk])}">'
@@ -170,6 +175,7 @@ class DepositViewTests(TestCase):
             {
                 "account_name": "Мой вклад",
                 "bank": foreign.pk,
+                "account_number": "1234",
                 "amount": "100000.00",
                 "interest_rate": "10.5",
                 "start_date": "2026-01-01",
@@ -182,9 +188,9 @@ class DepositViewTests(TestCase):
     def test_bank_with_deposits_cannot_be_deleted(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))
         response = self.client.post(
-            reverse("finance_banks:delete", args=[deposit.bank_id]), follow=True
+            reverse("finance_banks:delete", args=[deposit.account.bank_id]), follow=True
         )
-        self.assertTrue(Bank.objects.filter(pk=deposit.bank_id).exists())
+        self.assertTrue(Bank.objects.filter(pk=deposit.account.bank_id).exists())
         messages = [str(message) for message in response.context["messages"]]
         self.assertTrue(any("Нельзя удалить банк" in message for message in messages))
 
@@ -208,6 +214,7 @@ class DepositViewTests(TestCase):
             {
                 "account_name": "Мой вклад",
                 "bank": bank.pk,
+                "account_number": "1234",
                 "amount": "100000.00",
                 "interest_rate": "10.5",
                 "start_date": "2026-01-01",
@@ -215,7 +222,7 @@ class DepositViewTests(TestCase):
                 "auto_renewal": "on",
             },
         )
-        deposit = Deposit.objects.get(bank__name="Сбер")
+        deposit = Deposit.objects.get(account__bank__name="Сбер")
         self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
         self.assertEqual(deposit.account.type, Account.Type.DEPOSIT)
         self.assertEqual(deposit.account.balance, Decimal("100000.00"))
@@ -229,6 +236,7 @@ class DepositViewTests(TestCase):
             {
                 "account_name": "Ошибочный вклад",
                 "bank": bank.pk,
+                "account_number": "1234",
                 "amount": "100000.00",
                 "interest_rate": "10.5",
                 "start_date": "2026-01-01",
@@ -236,7 +244,7 @@ class DepositViewTests(TestCase):
             },
         )
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(Deposit.objects.filter(bank__name="Сбер").exists())
+        self.assertFalse(Deposit.objects.filter(account__bank__name="Сбер").exists())
         self.assertContains(response, "Дата закрытия должна быть позже даты открытия.")
 
     def test_prolong_view_credits_interest(self):

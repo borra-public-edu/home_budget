@@ -19,7 +19,8 @@ class DepositAdmin(admin.ModelAdmin):
         "status",
         "closed_at",
     )
-    list_filter = ("status", "bank")
+    list_filter = ("status", "account__bank")
+    list_select_related = ("account__bank", "user")
     inlines = [DepositTermInline]
 
     @admin.display(description="Срок, мес.")

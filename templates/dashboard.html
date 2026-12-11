@@ -48,7 +48,7 @@
           <tbody>
           {% for account in accounts %}
             <tr>
-              <td>{{ account.name }}</td>
+              <td>{{ account.display_name }}</td>
               <td>{{ account.get_type_display }}</td>
               <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
             </tr>
@@ -73,7 +73,7 @@
             <tr>
               <td>{{ t.date|date:"d.m.Y" }}</td>
               <td>{{ t.category.name }}</td>
-              <td>{{ t.account.name }}</td>
+              <td>{{ t.account.display_name }}</td>
               <td class="text-end money {% if t.kind == 'income' %}text-success{% else %}text-danger{% endif %}">
                 {% if t.kind == 'income' %}+{% else %}−{% endif %}{{ t.amount|floatformat:2 }} ₽
               </td>
@@ -98,7 +98,7 @@
           <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
               <a href="{% url 'deposits:detail' deposit.pk %}">{{ deposit.bank }}</a>
-              <div class="small text-muted">{{ deposit.account.name }}</div>
+              <div class="small text-muted">{{ deposit.account.display_name }}</div>
             </div>
             <div class="text-end">
               <div class="money">{{ deposit.account.balance|floatformat:2 }} ₽</div>

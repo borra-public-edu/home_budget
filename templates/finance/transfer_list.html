@@ -14,8 +14,8 @@
       {% for t in page %}
         <tr>
           <td>{{ t.date|date:"d.m.Y" }}</td>
-          <td>{{ t.from_account.name }}</td>
-          <td>{{ t.to_account.name }}</td>
+          <td>{{ t.from_account.display_name }}</td>
+          <td>{{ t.to_account.display_name }}</td>
           <td class="small text-muted">{{ t.comment }}</td>
           <td class="text-end money">{{ t.amount|floatformat:2 }} ₽</td>
         </tr>

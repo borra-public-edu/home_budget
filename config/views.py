@@ -20,7 +20,7 @@ def dashboard(request):
 
     deposits = list(
         Deposit.objects.filter(user=request.user, status=Deposit.Status.ACTIVE)
-        .select_related("account", "bank")
+        .select_related("account__bank")
         .prefetch_related("terms")
     )
     deposits.sort(

@@ -11,7 +11,7 @@
     <div class="card mb-4">
       <div class="card-header">О вкладе</div>
       <ul class="list-group list-group-flush">
-        <li class="list-group-item d-flex justify-content-between"><span>Счёт</span><strong>{{ deposit.account.name }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Счёт</span><strong>{{ deposit.account.display_name }}</strong></li>
         <li class="list-group-item d-flex justify-content-between"><span>Сумма</span><strong class="money">{{ deposit.account.balance|floatformat:2 }} ₽</strong></li>
         <li class="list-group-item d-flex justify-content-between"><span>Срок</span><strong>{{ deposit.term_months }} мес.</strong></li>
         <li class="list-group-item d-flex justify-content-between"><span>Статус</span>

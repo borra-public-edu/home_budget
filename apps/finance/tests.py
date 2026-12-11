@@ -18,8 +18,13 @@ class FinanceModelTests(TestCase):
             type=Account.Type.CASH,
             initial_balance=Decimal("1000.00"),
         )
+        self.bank = Bank.objects.create(user=self.user, name="Тестовый банк")
         self.card = Account.objects.create(
-            user=self.user, name="Карта", type=Account.Type.CARD
+            user=self.user,
+            name="Карта",
+            type=Account.Type.CARD,
+            bank=self.bank,
+            number="1234",
         )
         self.salary = Category.objects.create(
             user=self.user, name="Зарплата", kind=Category.Kind.INCOME
@@ -74,6 +79,43 @@ class FinanceModelTests(TestCase):
             Account.objects.filter(user=self.user, name="Повтор").count(), 2
         )
 
+    def test_account_display_name_includes_last_digits(self):
+        self.assertEqual(self.card.display_name, "Карта (1234)")
+        self.assertEqual(self.cash.display_name, "Наличные")
+
+    def test_bank_account_type_requires_bank_and_number(self):
+        account = Account(
+            user=self.user,
+            name="Счёт в банке",
+            type=Account.Type.BANK_ACCOUNT,
+        )
+        with self.assertRaises(ValidationError) as context:
+            account.full_clean()
+        self.assertIn("bank", context.exception.message_dict)
+        self.assertIn("number", context.exception.message_dict)
+
+    def test_account_number_must_have_four_digits(self):
+        account = Account(
+            user=self.user,
+            name="Карта",
+            type=Account.Type.CARD,
+            bank=self.bank,
+            number="12",
+        )
+        with self.assertRaises(ValidationError) as context:
+            account.full_clean()
+        self.assertIn("number", context.exception.message_dict)
+
+    def test_account_comment_is_optional(self):
+        account = Account(
+            user=self.user,
+            name="Наличные",
+            type=Account.Type.CASH,
+            comment="Кошелёк",
+        )
+        account.full_clean()
+        self.assertEqual(account.comment, "Кошелёк")
+
     def test_transaction_rejects_kind_mismatch(self):
         transaction = Transaction(
             user=self.user,
@@ -103,6 +145,7 @@ class FinanceViewTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("bob", password="pass12345")
         self.client.force_login(self.user)
+        self.bank = Bank.objects.create(user=self.user, name="Тестовый банк")
         self.account = Account.objects.create(user=self.user, name="Карта")
         self.category = Category.objects.create(
             user=self.user, name="Кафе", kind=Category.Kind.EXPENSE
@@ -154,6 +197,41 @@ class FinanceViewTests(TestCase):
         self.assertEqual(
             Account.objects.filter(user=self.user, name="Повтор").count(), 2
         )
+
+    def test_create_card_account_with_bank_number_and_comment(self):
+        response = self.client.post(
+            reverse("finance_accounts:create"),
+            {
+                "name": "Зарплатная карта",
+                "type": "card",
+                "bank": self.bank.pk,
+                "number": "9876",
+                "comment": "Основная",
+                "initial_balance": "0.00",
+                "is_active": "on",
+            },
+        )
+        self.assertRedirects(response, reverse("finance_accounts:list"))
+        account = Account.objects.get(name="Зарплатная карта")
+        self.assertEqual(account.bank, self.bank)
+        self.assertEqual(account.number, "9876")
+        self.assertEqual(account.comment, "Основная")
+        self.assertEqual(str(account), "Зарплатная карта (9876)")
+
+    def test_card_account_without_bank_is_rejected(self):
+        response = self.client.post(
+            reverse("finance_accounts:create"),
+            {
+                "name": "Карта без банка",
+                "type": "card",
+                "number": "9876",
+                "initial_balance": "0.00",
+                "is_active": "on",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Выберите банк для этого типа счёта.")
+        self.assertFalse(Account.objects.filter(name="Карта без банка").exists())
 
     def test_create_category_view_sets_user(self):
         response = self.client.post(

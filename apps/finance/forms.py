@@ -11,17 +11,42 @@ from .models import Account, Bank, Category, Transaction, Transfer
 class AccountForm(BootstrapMixin, forms.ModelForm):
     class Meta:
         model = Account
-        fields = ("name", "type", "initial_balance", "is_active")
+        fields = (
+            "name",
+            "type",
+            "bank",
+            "number",
+            "comment",
+            "initial_balance",
+            "is_active",
+        )
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
-        self.fields["type"].choices = [
-            choice
-            for choice in Account.Type.choices
-            if choice[0] != Account.Type.DEPOSIT
-        ]
+        self.fields["bank"].queryset = Bank.objects.filter(user=user)
         self._apply_bootstrap()
+
+    def clean(self):
+        cleaned = super().clean()
+        account_type = cleaned.get("type")
+        bank = cleaned.get("bank")
+        number = cleaned.get("number")
+        requires_bank = account_type in {
+            Account.Type.CARD,
+            Account.Type.DEPOSIT,
+            Account.Type.BANK_ACCOUNT,
+        }
+        if requires_bank and not bank:
+            self.add_error("bank", "Выберите банк для этого типа счёта.")
+        if requires_bank and not number:
+            self.add_error("number", "Укажите последние 4 цифры номера.")
+        if number and (len(number) != 4 or not number.isdigit()):
+            self.add_error("number", "Номер должен состоять ровно из 4 цифр.")
+        if not requires_bank:
+            cleaned["bank"] = None
+            cleaned["number"] = ""
+        return cleaned
 
     def save(self, commit=True):
         instance = super().save(commit=False)

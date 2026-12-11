@@ -11,9 +11,18 @@ class BankAdmin(admin.ModelAdmin):
 
 @admin.register(Account)
 class AccountAdmin(admin.ModelAdmin):
-    list_display = ("name", "user", "type", "initial_balance", "is_active")
-    list_filter = ("type", "is_active")
-    search_fields = ("name",)
+    list_display = (
+        "name",
+        "number",
+        "user",
+        "type",
+        "bank",
+        "comment",
+        "initial_balance",
+        "is_active",
+    )
+    list_filter = ("type", "is_active", "bank")
+    search_fields = ("name", "number", "bank__name")
 
 
 @admin.register(Category)
