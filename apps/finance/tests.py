@@ -172,6 +172,23 @@ class FinanceViewTests(TestCase):
         bank = Bank.objects.get(name="Сбер")
         self.assertEqual(bank.user, self.user)
 
+    def test_update_bank_view(self):
+        bank = Bank.objects.create(user=self.user, name="Сбер")
+        response = self.client.post(
+            reverse("finance_banks:update", args=[bank.pk]), {"name": "ВТБ"}
+        )
+        self.assertRedirects(response, reverse("finance_banks:list"))
+        bank.refresh_from_db()
+        self.assertEqual(bank.name, "ВТБ")
+
+    def test_bank_from_another_user_is_not_available(self):
+        other = User.objects.create_user("frank", password="pass12345")
+        bank = Bank.objects.create(user=other, name="Чужой банк")
+        response = self.client.get(
+            reverse("finance_banks:update", args=[bank.pk])
+        )
+        self.assertEqual(response.status_code, 404)
+
     def test_bank_name_is_unique_per_user(self):
         Bank.objects.create(user=self.user, name="Сбер")
         response = self.client.post(
