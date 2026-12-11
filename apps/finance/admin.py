@@ -1,6 +1,12 @@
 from django.contrib import admin
 
-from .models import Account, Category, Transaction, Transfer
+from .models import Account, Bank, Category, Transaction, Transfer
+
+
+@admin.register(Bank)
+class BankAdmin(admin.ModelAdmin):
+    list_display = ("name", "user")
+    search_fields = ("name",)
 
 
 @admin.register(Account)

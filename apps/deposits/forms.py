@@ -5,7 +5,7 @@ from decimal import Decimal
 from django import forms
 
 from apps.accounts.forms import BootstrapMixin
-from apps.finance.models import Account
+from apps.finance.models import Account, Bank
 
 from .models import Deposit
 
@@ -14,7 +14,11 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
     """Создаёт счёт типа «Вклад», карточку вклада и первый срок."""
 
     account_name = forms.CharField(label="Название счёта", max_length=100)
-    bank = forms.CharField(label="Банк", max_length=100)
+    bank = forms.ModelChoiceField(
+        label="Банк",
+        queryset=Bank.objects.none(),
+        help_text="Банк выбирается из справочника банков.",
+    )
     amount = forms.DecimalField(
         label="Сумма вклада, ₽", max_digits=12, decimal_places=2, min_value=Decimal("0.01")
     )
@@ -44,13 +48,8 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         super().__init__(*args, **kwargs)
         self.user = user
         self.fields["account_name"].initial = "Вклад"
+        self.fields["bank"].queryset = Bank.objects.filter(user=user)
         self._apply_bootstrap()
-
-    def clean_account_name(self):
-        name = self.cleaned_data["account_name"].strip()
-        if Account.objects.filter(user=self.user, name__iexact=name).exists():
-            raise forms.ValidationError("Счёт с таким названием уже существует.")
-        return name
 
     def clean(self):
         cleaned = super().clean()

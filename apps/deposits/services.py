@@ -126,7 +126,7 @@ def deposit_analytics(user) -> dict:
     """Сводка по активным вкладам пользователя."""
     deposits = list(
         Deposit.objects.filter(user=user, status=Deposit.Status.ACTIVE)
-        .select_related("account")
+        .select_related("account", "bank")
         .prefetch_related("terms")
     )
     rows = []
@@ -139,7 +139,8 @@ def deposit_analytics(user) -> dict:
         term = deposit.current_term
         balance = deposit.account.balance
         total += balance
-        by_bank[deposit.bank] = by_bank.get(deposit.bank, Decimal("0.00")) + balance
+        bank_name = deposit.bank.name
+        by_bank[bank_name] = by_bank.get(bank_name, Decimal("0.00")) + balance
         if term:
             income = interest_amount(balance, term.interest_rate, term.days)
             expected += income

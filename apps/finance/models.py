@@ -7,6 +7,31 @@ from django.db import models
 from django.db.models import Q, Sum
 
 
+class Bank(models.Model):
+    """Справочник банков пользователя."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="banks",
+        verbose_name="Пользователь",
+    )
+    name = models.CharField("Название", max_length=100)
+
+    class Meta:
+        verbose_name = "Банк"
+        verbose_name_plural = "Банки"
+        ordering = ["name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user", "name"], name="unique_bank_name_per_user"
+            )
+        ]
+
+    def __str__(self) -> str:
+        return self.name
+
+
 class Account(models.Model):
     """Счёт пользователя: наличные, карта, вклад или другое."""
 
@@ -35,12 +60,7 @@ class Account(models.Model):
     class Meta:
         verbose_name = "Счёт"
         verbose_name_plural = "Счета"
-        ordering = ["name"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["user", "name"], name="unique_account_name_per_user"
-            )
-        ]
+        ordering = ["name", "id"]
 
     def __str__(self) -> str:
         return self.name

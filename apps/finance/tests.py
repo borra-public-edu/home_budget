@@ -6,7 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
-from .models import Account, Category, Transaction, Transfer
+from .models import Account, Bank, Category, Transaction, Transfer
 
 
 class FinanceModelTests(TestCase):
@@ -61,6 +61,18 @@ class FinanceModelTests(TestCase):
         )
         self.assertEqual(self.cash.balance, Decimal("1350.00"))
         self.assertEqual(self.card.balance, Decimal("-50.00"))
+
+    def test_account_names_can_repeat(self):
+        first = Account.objects.create(
+            user=self.user, name="Повтор", type=Account.Type.CARD
+        )
+        second = Account.objects.create(
+            user=self.user, name="Повтор", type=Account.Type.CARD
+        )
+        self.assertNotEqual(first.pk, second.pk)
+        self.assertEqual(
+            Account.objects.filter(user=self.user, name="Повтор").count(), 2
+        )
 
     def test_transaction_rejects_kind_mismatch(self):
         transaction = Transaction(
@@ -127,6 +139,22 @@ class FinanceViewTests(TestCase):
         self.assertEqual(account.user, self.user)
         self.assertEqual(account.balance, Decimal("500.00"))
 
+    def test_create_account_view_allows_duplicate_names(self):
+        for _ in range(2):
+            response = self.client.post(
+                reverse("finance_accounts:create"),
+                {
+                    "name": "Повтор",
+                    "type": "cash",
+                    "initial_balance": "0.00",
+                    "is_active": "on",
+                },
+            )
+            self.assertRedirects(response, reverse("finance_accounts:list"))
+        self.assertEqual(
+            Account.objects.filter(user=self.user, name="Повтор").count(), 2
+        )
+
     def test_create_category_view_sets_user(self):
         response = self.client.post(
             reverse("finance_categories:create"),
@@ -135,6 +163,29 @@ class FinanceViewTests(TestCase):
         self.assertRedirects(response, reverse("finance_categories:list"))
         category = Category.objects.get(name="Транспорт")
         self.assertEqual(category.user, self.user)
+
+    def test_create_bank_view_sets_user(self):
+        response = self.client.post(
+            reverse("finance_banks:create"), {"name": "Сбер"}
+        )
+        self.assertRedirects(response, reverse("finance_banks:list"))
+        bank = Bank.objects.get(name="Сбер")
+        self.assertEqual(bank.user, self.user)
+
+    def test_bank_name_is_unique_per_user(self):
+        Bank.objects.create(user=self.user, name="Сбер")
+        response = self.client.post(
+            reverse("finance_banks:create"), {"name": "Сбер"}
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Банк с таким названием уже существует.")
+        self.assertEqual(Bank.objects.filter(user=self.user, name="Сбер").count(), 1)
+
+    def test_different_users_can_have_same_bank_name(self):
+        other = User.objects.create_user("eve", password="pass12345")
+        Bank.objects.create(user=self.user, name="Сбер")
+        Bank.objects.create(user=other, name="Сбер")
+        self.assertEqual(Bank.objects.filter(name="Сбер").count(), 2)
 
     def test_pages_require_login(self):
         self.client.logout()

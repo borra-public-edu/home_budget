@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from apps.budgets.models import Budget
 from apps.deposits.models import Deposit
-from apps.finance.models import Account, Category, Transaction
+from apps.finance.models import Account, Bank, Category, Transaction
 
 
 class AuthTests(TestCase):
@@ -60,10 +60,11 @@ class DataSmokeTests(TestCase):
             type=Account.Type.DEPOSIT,
             initial_balance=Decimal("50000.00"),
         )
+        self.bank = Bank.objects.create(user=self.user, name="Тест-банк")
         self.deposit = Deposit.objects.create(
             user=self.user,
             account=self.deposit_account,
-            bank="Тест-банк",
+            bank=self.bank,
             term_days=365,
         )
         self.deposit.terms.create(
@@ -83,6 +84,7 @@ class DataSmokeTests(TestCase):
             reverse("dashboard"),
             reverse("finance_accounts:list"),
             reverse("finance_accounts:update", args=[self.account.pk]),
+            reverse("finance_banks:list"),
             reverse("finance_categories:list"),
             reverse("finance_operations:list"),
             reverse("finance_operations:update", args=[self.transaction.pk]),
@@ -114,6 +116,8 @@ class SmokeTests(TestCase):
             reverse("dashboard"),
             reverse("finance_accounts:list"),
             reverse("finance_accounts:create"),
+            reverse("finance_banks:list"),
+            reverse("finance_banks:create"),
             reverse("finance_categories:list"),
             reverse("finance_categories:create"),
             reverse("finance_operations:list"),

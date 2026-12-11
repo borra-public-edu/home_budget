@@ -5,7 +5,7 @@ from django import forms
 
 from apps.accounts.forms import BootstrapMixin
 
-from .models import Account, Category, Transaction, Transfer
+from .models import Account, Bank, Category, Transaction, Transfer
 
 
 class AccountForm(BootstrapMixin, forms.ModelForm):
@@ -23,13 +23,32 @@ class AccountForm(BootstrapMixin, forms.ModelForm):
         ]
         self._apply_bootstrap()
 
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.user = self.user
+        if commit:
+            instance.full_clean()
+            instance.save()
+        return instance
+
+
+class BankForm(BootstrapMixin, forms.ModelForm):
+    class Meta:
+        model = Bank
+        fields = ("name",)
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self._apply_bootstrap()
+
     def clean_name(self):
         name = self.cleaned_data["name"].strip()
-        qs = Account.objects.filter(user=self.user, name__iexact=name)
+        qs = Bank.objects.filter(user=self.user, name__iexact=name)
         if self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)
         if qs.exists():
-            raise forms.ValidationError("Счёт с таким названием уже существует.")
+            raise forms.ValidationError("Банк с таким названием уже существует.")
         return name
 
     def save(self, commit=True):

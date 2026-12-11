@@ -8,6 +8,7 @@ urlpatterns = [
     path("", dashboard, name="dashboard"),
     path("", include("apps.accounts.urls")),
     path("accounts/", include("apps.finance.urls_accounts")),
+    path("banks/", include("apps.finance.urls_banks")),
     path("categories/", include("apps.finance.urls_categories")),
     path("operations/", include("apps.finance.urls_operations")),
     path("deposits/", include("apps.deposits.urls")),

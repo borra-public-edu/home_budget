@@ -5,7 +5,7 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
-from apps.finance.models import Account
+from apps.finance.models import Account, Bank
 
 # Средняя длина календарного месяца (365,25 / 12) для перевода дней в месяцы.
 AVERAGE_MONTH_DAYS = Decimal("30.4375")
@@ -42,7 +42,12 @@ class Deposit(models.Model):
         verbose_name="Счёт вклада",
         limit_choices_to={"type": Account.Type.DEPOSIT},
     )
-    bank = models.CharField("Банк", max_length=100)
+    bank = models.ForeignKey(
+        Bank,
+        on_delete=models.PROTECT,
+        related_name="deposits",
+        verbose_name="Банк",
+    )
     term_days = models.PositiveIntegerField(
         "Срок, дней",
         default=365,
@@ -81,6 +86,8 @@ class Deposit(models.Model):
         errors = {}
         if self.term_days is not None and self.term_days <= 0:
             errors["term_days"] = "Срок должен быть больше нуля."
+        if self.bank_id and self.bank.user_id != self.user_id:
+            errors["bank"] = "Банк принадлежит другому пользователю."
         if self.account_id:
             if self.account.user_id != self.user_id:
                 errors["account"] = "Счёт принадлежит другому пользователю."

@@ -5,16 +5,20 @@ from decimal import Decimal
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.paginator import Paginator
-from django.db.models import ProtectedError
+from django.db.models import Count, ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import AccountForm, CategoryForm, TransactionForm, TransferForm
-from .models import Account, Category, Transaction, Transfer
+from .forms import AccountForm, BankForm, CategoryForm, TransactionForm, TransferForm
+from .models import Account, Bank, Category, Transaction, Transfer
 from .services import month_bounds
 
 
 def _get_account(request, pk) -> Account:
     return get_object_or_404(Account, pk=pk, user=request.user)
+
+
+def _get_bank(request, pk) -> Bank:
+    return get_object_or_404(Bank, pk=pk, user=request.user)
 
 
 def _get_category(request, pk) -> Category:
@@ -82,6 +86,63 @@ def account_delete(request, pk):
         return redirect("finance_accounts:list")
     return render(
         request, "finance/confirm_delete.html", {"object": account, "kind": "счёт"}
+    )
+
+
+# --- Банки ---------------------------------------------------------------
+
+
+@login_required
+def bank_list(request):
+    banks = request.user.banks.annotate(deposit_count=Count("deposits"))
+    return render(request, "finance/bank_list.html", {"banks": banks})
+
+
+@login_required
+def bank_create(request):
+    form = BankForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Банк добавлен.")
+        return redirect("finance_banks:list")
+    return render(
+        request,
+        "finance/bank_form.html",
+        {"form": form, "title": "Новый банк"},
+    )
+
+
+@login_required
+def bank_update(request, pk):
+    bank = _get_bank(request, pk)
+    form = BankForm(request.user, request.POST or None, instance=bank)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Банк обновлён.")
+        return redirect("finance_banks:list")
+    return render(
+        request,
+        "finance/bank_form.html",
+        {"form": form, "title": "Изменить банк", "object": bank},
+    )
+
+
+@login_required
+def bank_delete(request, pk):
+    bank = _get_bank(request, pk)
+    if request.method == "POST":
+        try:
+            bank.delete()
+            messages.success(request, "Банк удалён.")
+        except ProtectedError:
+            messages.error(
+                request,
+                "Нельзя удалить банк: по нему есть вклады. "
+                "Сначала удалите или измените связанные вклады.",
+            )
+        return redirect("finance_banks:list")
+    return render(
+        request, "finance/confirm_delete.html", {"object": bank, "kind": "банк"}
     )
 
 
