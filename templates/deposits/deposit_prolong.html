@@ -12,7 +12,7 @@
           <li>Ставка: {{ term.interest_rate }}%</li>
           <li>Доход к начислению: <strong>{{ income|floatformat:2 }} ₽</strong>.</li>
           <li>Проценты будут зачислены на счёт вклада и увеличат его сумму.</li>
-          <li>Новый срок: {{ deposit.term_months }} мес., начиная с {{ term.end_date|date:"d.m.Y" }}.</li>
+          <li>Новый срок начнётся {{ term.end_date|date:"d.m.Y" }}; дату закрытия можно изменить ниже.</li>
         </ul>
         {% endif %}
         <form method="post">

@@ -127,7 +127,11 @@ def deposit_prolong(request, pk):
     term = deposit.current_term
     form = DepositProlongForm(request.POST or None, deposit=deposit)
     if request.method == "POST" and form.is_valid():
-        new_term, accrued = prolong_deposit(deposit, form.cleaned_data["new_rate"])
+        new_term, accrued = prolong_deposit(
+            deposit,
+            form.cleaned_data["new_rate"],
+            form.cleaned_data["new_end_date"],
+        )
         messages.success(
             request,
             f"Вклад продлён до {new_term.end_date:%d.%m.%Y}. "

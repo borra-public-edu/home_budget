@@ -7,7 +7,7 @@ from django.urls import reverse
 
 from apps.finance.models import Account, Bank, Category, Transaction, Transfer
 
-from .forms import DepositCreateForm
+from .forms import DepositCreateForm, DepositProlongForm
 from .models import Deposit, DepositTerm, days_to_months
 from .services import (
     INTEREST_CATEGORY,
@@ -153,6 +153,26 @@ class DepositServiceTests(TestCase):
         self.assertEqual((new_term.end_date - new_term.start_date).days, 366)
         self.assertEqual(new_term.interest_rate, Decimal("8.000"))
         self.assertEqual(self.deposit.terms.count(), 2)
+
+    def test_prolongation_with_custom_end_date(self):
+        new_term, accrued = prolong_deposit(
+            self.deposit, Decimal("8"), date(2025, 7, 1)
+        )
+
+        self.assertEqual(accrued, Decimal("10027.40"))
+        self.assertEqual(new_term.start_date, date(2025, 1, 1))
+        self.assertEqual(new_term.end_date, date(2025, 7, 1))
+        self.assertEqual((new_term.end_date - new_term.start_date).days, 181)
+        self.assertEqual(new_term.interest_rate, Decimal("8.000"))
+        self.deposit.refresh_from_db()
+        self.assertEqual(self.deposit.term_days, 181)
+
+    def test_prolongation_rejects_end_date_before_current_end(self):
+        with self.assertRaises(ValueError):
+            prolong_deposit(self.deposit, Decimal("8"), date(2025, 1, 1))
+
+        self.assertEqual(self.deposit.terms.count(), 1)
+        self.assertFalse(Transaction.objects.exists())
 
     def test_early_close_gives_no_interest(self):
         interest = close_deposit(
@@ -465,6 +485,45 @@ class DepositViewTests(TestCase):
                 account=deposit.account, kind=Category.Kind.INCOME
             ).exists()
         )
+
+    def test_prolong_form_defaults_to_same_days(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        form = DepositProlongForm(deposit=deposit)
+
+        self.assertEqual(
+            form.fields["new_end_date"].initial, date(2026, 1, 2)
+        )
+
+    def test_prolong_view_with_custom_end_date(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]),
+            {"new_rate": "7", "new_end_date": "2025-07-01"},
+        )
+
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        term = deposit.current_term
+        self.assertEqual(term.end_date, date(2025, 7, 1))
+        self.assertEqual(term.interest_rate, Decimal("7.000"))
+        self.assertEqual(deposit.term_days, 181)
+
+    def test_prolong_view_rejects_end_date_before_current_end(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]),
+            {"new_rate": "7", "new_end_date": "2025-01-01"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(
+            response,
+            "Новая дата закрытия должна быть позже окончания текущего срока.",
+        )
+        self.assertEqual(deposit.terms.count(), 1)
 
     def test_close_early_view(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))

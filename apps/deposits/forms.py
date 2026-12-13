@@ -1,5 +1,5 @@
 """Формы вкладов."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django import forms
@@ -111,6 +111,16 @@ class DepositProlongForm(BootstrapMixin, forms.Form):
         decimal_places=3,
         min_value=Decimal("0"),
     )
+    new_end_date = forms.DateField(
+        label="Новая дата закрытия",
+        required=False,
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+        help_text=(
+            "Дата окончания нового срока. По умолчанию — та же длительность, "
+            "что у текущего срока."
+        ),
+    )
 
     def __init__(self, *args, deposit: Deposit, **kwargs):
         super().__init__(*args, **kwargs)
@@ -118,7 +128,19 @@ class DepositProlongForm(BootstrapMixin, forms.Form):
         term = deposit.current_term
         if term and not self.is_bound:
             self.fields["new_rate"].initial = term.interest_rate
+            self.fields["new_end_date"].initial = term.end_date + timedelta(
+                days=term.days
+            )
         self._apply_bootstrap()
+
+    def clean_new_end_date(self):
+        end_date = self.cleaned_data.get("new_end_date")
+        term = self.deposit.current_term
+        if end_date and term and end_date <= term.end_date:
+            raise forms.ValidationError(
+                "Новая дата закрытия должна быть позже окончания текущего срока."
+            )
+        return end_date
 
 
 class MoneyInputField(forms.DecimalField):

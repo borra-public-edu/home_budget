@@ -137,12 +137,16 @@ def set_accrued_interest(deposit: Deposit, amount: Decimal) -> Decimal:
 
 
 @transaction.atomic
-def prolong_deposit(deposit: Deposit, new_rate: Decimal | None = None):
-    """Закрывает текущий срок и открывает новый на то же число дней.
+def prolong_deposit(
+    deposit: Deposit,
+    new_rate: Decimal | None = None,
+    new_end_date: date | None = None,
+):
+    """Закрывает текущий срок и открывает новый.
 
-    Новый срок начинается в дату окончания предыдущего. Длительность берётся
-    из поля вклада `term_days`, поэтому «месяц плюс день» сохраняется и при
-    пролонгации. Проценты за истёкший срок зачисляются на счёт вклада.
+    Новый срок начинается в дату окончания предыдущего. Дату закрытия можно
+    задать явно; по умолчанию сохраняется прежнее число дней. Проценты
+    за истёкший срок зачисляются на счёт вклада.
     """
     if deposit.status != Deposit.Status.ACTIVE:
         raise ValueError("Продлить можно только активный вклад.")
@@ -150,18 +154,28 @@ def prolong_deposit(deposit: Deposit, new_rate: Decimal | None = None):
     if old_term is None:
         raise ValueError("У вклада нет срока.")
 
-    accrued = accrue_interest(deposit, old_term)
-
     new_start = old_term.end_date
-    term_days = deposit.term_days or old_term.days
-    new_end = new_start + timedelta(days=term_days)
+    if new_end_date is not None:
+        term_days = (new_end_date - new_start).days
+        if term_days <= 0:
+            raise ValueError(
+                "Новая дата закрытия должна быть позже окончания текущего срока."
+            )
+        new_end = new_end_date
+    else:
+        term_days = deposit.term_days or old_term.days
+        new_end = new_start + timedelta(days=term_days)
     rate = old_term.interest_rate if new_rate is None else new_rate
+
+    accrued = accrue_interest(deposit, old_term)
 
     new_term = deposit.terms.create(
         start_date=new_start,
         end_date=new_end,
         interest_rate=rate,
     )
+    deposit.term_days = term_days
+    deposit.save(update_fields=["term_days"])
     return new_term, accrued
 
 
