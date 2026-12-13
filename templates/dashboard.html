@@ -97,8 +97,10 @@
         {% for deposit in deposits %}
           <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
-              <a href="{% url 'deposits:detail' deposit.pk %}">{{ deposit.bank }}</a>
-              <div class="small text-muted">{{ deposit.account.display_name }}</div>
+              {{ deposit.bank }}
+              <div class="small">
+                <a href="{% url 'finance_accounts:update' deposit.account.pk %}">{{ deposit.account.display_name }}</a>
+              </div>
             </div>
             <div class="text-end">
               <div class="money">{{ deposit.account.balance|floatformat:2 }} ₽</div>

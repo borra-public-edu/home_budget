@@ -31,18 +31,19 @@
       <div class="card-header">Вклады по сроку окончания</div>
       <div class="table-responsive">
         <table class="table mb-0 align-middle">
-          <thead><tr><th>Банк</th><th>Сумма</th><th>Ставка</th><th>Окончание</th><th class="text-end">Ожидаемый доход</th></tr></thead>
+          <thead><tr><th>Банк</th><th>Счёт</th><th>Сумма</th><th>Ставка</th><th>Окончание</th><th class="text-end">Ожидаемый доход</th></tr></thead>
           <tbody>
           {% for row in data.rows %}
             <tr>
-              <td><a href="{% url 'deposits:detail' row.deposit.pk %}">{{ row.deposit.bank }}</a></td>
+              <td>{{ row.deposit.bank }}</td>
+              <td><a href="{% url 'finance_accounts:update' row.deposit.account.pk %}">{{ row.deposit.account.display_name }}</a></td>
               <td class="money">{{ row.balance|floatformat:2 }} ₽</td>
               <td>{% if row.term %}{{ row.term.interest_rate }}%{% else %}—{% endif %}</td>
               <td>{% if row.term %}{{ row.term.end_date|date:"d.m.Y" }}{% else %}—{% endif %}</td>
               <td class="text-end money">{{ row.expected_income|floatformat:2 }} ₽</td>
             </tr>
           {% empty %}
-            <tr><td colspan="5" class="text-muted p-3">Активных вкладов нет.</td></tr>
+            <tr><td colspan="6" class="text-muted p-3">Активных вкладов нет.</td></tr>
           {% endfor %}
           </tbody>
         </table>

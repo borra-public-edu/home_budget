@@ -167,6 +167,26 @@ class DepositViewTests(TestCase):
             content,
         )
 
+    def _assert_links_account_not_bank(self, url_name):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.get(reverse(url_name))
+        content = response.content.decode()
+        account_url = reverse("finance_accounts:update", args=[deposit.account_id])
+        self.assertIn(
+            f'<a href="{account_url}">{deposit.account.display_name}</a>', content
+        )
+        self.assertNotIn(
+            f'<a href="{reverse("deposits:detail", args=[deposit.pk])}">'
+            f"{deposit.bank.name}</a>",
+            content,
+        )
+
+    def test_dashboard_links_account_not_bank(self):
+        self._assert_links_account_not_bank("dashboard")
+
+    def test_analytics_links_account_not_bank(self):
+        self._assert_links_account_not_bank("deposits:analytics")
+
     def test_create_deposit_uses_only_own_banks(self):
         other = User.objects.create_user("erin", password="pass12345")
         foreign = Bank.objects.create(user=other, name="Чужой банк")
