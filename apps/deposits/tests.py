@@ -10,6 +10,7 @@ from apps.finance.models import Account, Bank, Category, Transaction, Transfer
 from .forms import DepositCreateForm
 from .models import Deposit, DepositTerm, days_to_months
 from .services import (
+    INTEREST_CATEGORY,
     accrue_interest,
     close_deposit,
     deposit_analytics,
@@ -55,6 +56,39 @@ class DepositServiceTests(TestCase):
             interest_amount(Decimal("100000.00"), Decimal("10"), 366),
             Decimal("10027.40"),
         )
+
+    def test_interest_comment_uses_deposit_name_and_number(self):
+        accrue_interest(self.deposit)
+
+        transaction = Transaction.objects.get(account=self.account)
+        self.assertEqual(
+            transaction.comment, "Проценты по вкладу «Вклад (1234)»"
+        )
+
+    def test_edit_updates_legacy_interest_comment(self):
+        category = Category.objects.create(
+            user=self.user,
+            name=INTEREST_CATEGORY,
+            kind=Category.Kind.INCOME,
+        )
+        legacy = Transaction.objects.create(
+            user=self.user,
+            account=self.account,
+            category=category,
+            kind=Category.Kind.INCOME,
+            amount=Decimal("100.00"),
+            date=self.term.end_date,
+            comment=f"Проценты по вкладу «{self.bank}»",
+        )
+
+        set_accrued_interest(self.deposit, Decimal("200.00"))
+
+        legacy.refresh_from_db()
+        self.assertEqual(legacy.amount, Decimal("200.00"))
+        self.assertEqual(
+            legacy.comment, "Проценты по вкладу «Вклад (1234)»"
+        )
+        self.assertEqual(Transaction.objects.count(), 1)
 
     def test_set_accrued_interest_creates_income(self):
         amount = set_accrued_interest(self.deposit, Decimal("500.00"))
@@ -141,6 +175,10 @@ class DepositServiceTests(TestCase):
         self.deposit.refresh_from_db()
         self.assertEqual(self.deposit.status, Deposit.Status.CLOSED)
         self.assertEqual(self.deposit.closed_at, date(2025, 1, 1))
+        transfer = Transfer.objects.get(to_account=self.target)
+        self.assertEqual(
+            transfer.comment, "Возврат вклада «Вклад (1234)»"
+        )
 
     def test_analytics_totals(self):
         second_bank = Bank.objects.create(user=self.user, name="Другой банк")

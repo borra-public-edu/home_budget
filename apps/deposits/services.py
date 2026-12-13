@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Q, Sum
 
 from apps.finance.models import Category, Transaction, Transfer
 
@@ -53,7 +53,7 @@ def accrue_interest(deposit: Deposit, term=None) -> Decimal:
             kind=Category.Kind.INCOME,
             amount=interest,
             date=term.end_date,
-            comment=f"Проценты по вкладу «{deposit.bank}»",
+            comment=_interest_comment(deposit),
         )
     term.accrued_interest = interest
     term.save(update_fields=["accrued_interest"])
@@ -61,6 +61,12 @@ def accrue_interest(deposit: Deposit, term=None) -> Decimal:
 
 
 def _interest_comment(deposit: Deposit) -> str:
+    """Комментарий дохода: название и номер вклада, а не банк."""
+    return f"Проценты по вкладу «{deposit.account.display_name}»"
+
+
+def _legacy_interest_comment(deposit: Deposit) -> str:
+    """Старый формат комментария (с банком) — для поиска прежних операций."""
     return f"Проценты по вкладу «{deposit.bank}»"
 
 
@@ -73,7 +79,10 @@ def _interest_transaction(deposit: Deposit, term):
             kind=Category.Kind.INCOME,
             category__name=INTEREST_CATEGORY,
             date=term.end_date,
-            comment=_interest_comment(deposit),
+        )
+        .filter(
+            Q(comment=_interest_comment(deposit))
+            | Q(comment=_legacy_interest_comment(deposit))
         )
         .order_by("id")
         .first()
@@ -116,7 +125,8 @@ def set_accrued_interest(deposit: Deposit, amount: Decimal) -> Decimal:
             )
         else:
             income.amount = amount
-            income.save(update_fields=["amount"])
+            income.comment = _interest_comment(deposit)
+            income.save(update_fields=["amount", "comment"])
     elif income is not None:
         income.delete()
 
@@ -186,7 +196,7 @@ def close_deposit(
             to_account=target_account,
             amount=deposit.account.balance,
             date=closed_at,
-            comment=f"Возврат вклада «{deposit.bank}»",
+            comment=f"Возврат вклада «{deposit.account.display_name}»",
         )
 
     term.save(update_fields=["closed_early"])
