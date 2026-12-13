@@ -7,8 +7,16 @@ from django.urls import reverse
 
 from apps.finance.models import Account, Bank, Category, Transaction, Transfer
 
+from .forms import DepositCreateForm
 from .models import Deposit, DepositTerm, days_to_months
-from .services import close_deposit, deposit_analytics, interest_amount, prolong_deposit
+from .services import (
+    accrue_interest,
+    close_deposit,
+    deposit_analytics,
+    interest_amount,
+    prolong_deposit,
+    set_accrued_interest,
+)
 
 
 class DepositServiceTests(TestCase):
@@ -47,6 +55,52 @@ class DepositServiceTests(TestCase):
             interest_amount(Decimal("100000.00"), Decimal("10"), 366),
             Decimal("10027.40"),
         )
+
+    def test_set_accrued_interest_creates_income(self):
+        amount = set_accrued_interest(self.deposit, Decimal("500.00"))
+
+        self.assertEqual(amount, Decimal("500.00"))
+        self.term.refresh_from_db()
+        self.assertEqual(self.term.accrued_interest, Decimal("500.00"))
+        self.assertEqual(self.account.balance, Decimal("100500.00"))
+        self.assertEqual(
+            Transaction.objects.get(account=self.account).amount,
+            Decimal("500.00"),
+        )
+
+    def test_set_accrued_interest_updates_existing_income(self):
+        accrue_interest(self.deposit)
+
+        set_accrued_interest(self.deposit, Decimal("9000.00"))
+
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(
+            Transaction.objects.get(account=self.account).amount,
+            Decimal("9000.00"),
+        )
+        self.assertEqual(self.account.balance, Decimal("109000.00"))
+        self.term.refresh_from_db()
+        self.assertEqual(self.term.accrued_interest, Decimal("9000.00"))
+
+    def test_set_accrued_interest_zero_removes_income(self):
+        accrue_interest(self.deposit)
+
+        set_accrued_interest(self.deposit, Decimal("0"))
+
+        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.account.balance, Decimal("100000.00"))
+        self.term.refresh_from_db()
+        self.assertEqual(self.term.accrued_interest, Decimal("0.00"))
+        self.assertTrue(self.term.income_edited)
+
+    def test_zero_income_is_not_recalculated_on_close(self):
+        set_accrued_interest(self.deposit, Decimal("0"))
+
+        interest = close_deposit(self.deposit, target_account=self.target)
+
+        self.assertEqual(interest, Decimal("0.00"))
+        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.target.balance, Decimal("100000.00"))
 
     def test_prolongation_credits_interest_and_keeps_term(self):
         new_term, accrued = prolong_deposit(self.deposit, Decimal("8"))
@@ -187,6 +241,31 @@ class DepositViewTests(TestCase):
     def test_analytics_links_account_not_bank(self):
         self._assert_links_account_not_bank("deposits:analytics")
 
+    def test_edit_income_view(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.post(
+            reverse("deposits:income", args=[deposit.pk]),
+            {"accrued_interest": "1234.56"},
+        )
+
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        self.assertEqual(
+            deposit.current_term.accrued_interest, Decimal("1234.56")
+        )
+        self.assertEqual(deposit.account.balance, Decimal("2234.56"))
+
+    def test_detail_page_has_income_form(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.get(reverse("deposits:detail", args=[deposit.pk]))
+
+        self.assertContains(
+            response, reverse("deposits:income", args=[deposit.pk])
+        )
+        self.assertContains(response, "Доход по вкладу, ₽")
+
     def test_create_deposit_uses_only_own_banks(self):
         other = User.objects.create_user("erin", password="pass12345")
         foreign = Bank.objects.create(user=other, name="Чужой банк")
@@ -239,15 +318,24 @@ class DepositViewTests(TestCase):
                 "interest_rate": "10.5",
                 "start_date": "2026-01-01",
                 "end_date": "2027-01-01",
-                "auto_renewal": "on",
+                "account_comment": "Зарплатный",
             },
         )
         deposit = Deposit.objects.get(account__bank__name="Сбер")
         self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
         self.assertEqual(deposit.account.type, Account.Type.DEPOSIT)
         self.assertEqual(deposit.account.balance, Decimal("100000.00"))
+        self.assertEqual(deposit.account.comment, "Зарплатный")
         self.assertEqual(deposit.term_days, 365)
         self.assertEqual(deposit.current_term.end_date, date(2027, 1, 1))
+
+    def test_create_deposit_form_has_single_comment_last(self):
+        form = DepositCreateForm(self.user)
+        fields = list(form.fields)
+        self.assertEqual(fields[-1], "account_comment")
+        self.assertEqual(form.fields["account_comment"].label, "Комментарий")
+        self.assertNotIn("comment", fields)
+        self.assertNotIn("auto_renewal", fields)
 
     def test_create_deposit_requires_end_date_after_start(self):
         bank = Bank.objects.create(user=self.user, name="Сбер")

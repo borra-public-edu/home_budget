@@ -8,6 +8,7 @@ from apps.accounts.forms import BootstrapMixin
 from apps.finance.models import Account, Bank
 
 from .models import Deposit
+from .services import interest_amount
 
 
 class DepositCreateForm(BootstrapMixin, forms.Form):
@@ -23,13 +24,6 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         label="Номер / последние 4 цифры",
         max_length=4,
         help_text="4 цифры номера счёта или карты.",
-    )
-    account_comment = forms.CharField(
-        label="Комментарий к счёту",
-        max_length=128,
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 2}),
-        help_text="До 128 символов.",
     )
     amount = forms.DecimalField(
         label="Сумма вклада, ₽", max_digits=12, decimal_places=2, min_value=Decimal("0.01")
@@ -49,13 +43,12 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
         input_formats=["%Y-%m-%d"],
         help_text="Укажите конкретную дату окончания срока. В базе срок хранится в днях.",
     )
-    auto_renewal = forms.BooleanField(
-        label="Автопролонгация по договору", required=False
-    )
-    comment = forms.CharField(
-        label="Комментарий к вкладу",
+    account_comment = forms.CharField(
+        label="Комментарий",
+        max_length=128,
         required=False,
         widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="До 128 символов.",
     )
 
     def __init__(self, user, *args, **kwargs):
@@ -102,8 +95,6 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
             user=self.user,
             account=account,
             term_days=term_days,
-            auto_renewal=data["auto_renewal"],
-            comment=data["comment"],
         )
         deposit.terms.create(
             start_date=start_date,
@@ -127,6 +118,34 @@ class DepositProlongForm(BootstrapMixin, forms.Form):
         term = deposit.current_term
         if term and not self.is_bound:
             self.fields["new_rate"].initial = term.interest_rate
+        self._apply_bootstrap()
+
+
+class DepositIncomeForm(BootstrapMixin, forms.Form):
+    """Ручная правка фактического дохода (начисленных процентов) по вкладу."""
+
+    accrued_interest = forms.DecimalField(
+        label="Доход по вкладу, ₽",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        help_text=(
+            "Фактическая сумма процентов за текущий срок. При сохранении доход "
+            "зачисляется на счёт вклада."
+        ),
+    )
+
+    def __init__(self, *args, deposit: Deposit, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.deposit = deposit
+        term = deposit.current_term
+        if term and not self.is_bound:
+            calculated = interest_amount(
+                deposit.balance, term.interest_rate, term.days
+            )
+            self.fields["accrued_interest"].initial = (
+                term.accrued_interest or calculated
+            )
         self._apply_bootstrap()
 
 

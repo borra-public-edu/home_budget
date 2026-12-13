@@ -26,7 +26,7 @@ def accrue_interest(deposit: Deposit, term=None) -> Decimal:
     term = term or deposit.current_term
     if term is None:
         return Decimal("0.00")
-    if term.accrued_interest > 0:
+    if term.accrued_interest > 0 or term.income_edited:
         return term.accrued_interest
 
     interest = interest_amount(deposit.balance, term.interest_rate, term.days)
@@ -48,6 +48,72 @@ def accrue_interest(deposit: Deposit, term=None) -> Decimal:
     term.accrued_interest = interest
     term.save(update_fields=["accrued_interest"])
     return interest
+
+
+def _interest_comment(deposit: Deposit) -> str:
+    return f"Проценты по вкладу «{deposit.bank}»"
+
+
+def _interest_transaction(deposit: Deposit, term):
+    """Находит доходную операцию по процентам текущего срока, если она есть."""
+    return (
+        Transaction.objects.filter(
+            user_id=deposit.user_id,
+            account_id=deposit.account_id,
+            kind=Category.Kind.INCOME,
+            category__name=INTEREST_CATEGORY,
+            date=term.end_date,
+            comment=_interest_comment(deposit),
+        )
+        .order_by("id")
+        .first()
+    )
+
+
+@transaction.atomic
+def set_accrued_interest(deposit: Deposit, amount: Decimal) -> Decimal:
+    """Сохраняет фактическую сумму дохода и корректирует доходную операцию.
+
+    Если доход ещё не был начислен, создаётся операция дохода на счёт вклада.
+    При нуле операция удаляется, а начисление обнуляется.
+    """
+    term = deposit.current_term
+    if term is None:
+        raise ValueError("У вклада нет срока.")
+    if deposit.status == Deposit.Status.CLOSED_EARLY:
+        raise ValueError("Для вклада, закрытого досрочно, доход не начисляется.")
+
+    amount = Decimal(amount).quantize(MONEY, rounding=ROUND_HALF_UP)
+    if amount < 0:
+        raise ValueError("Доход не может быть отрицательным.")
+
+    income = _interest_transaction(deposit, term)
+    if amount > 0:
+        category, _ = Category.objects.get_or_create(
+            user_id=deposit.user_id,
+            name=INTEREST_CATEGORY,
+            kind=Category.Kind.INCOME,
+        )
+        if income is None:
+            Transaction.objects.create(
+                user_id=deposit.user_id,
+                account=deposit.account,
+                category=category,
+                kind=Category.Kind.INCOME,
+                amount=amount,
+                date=term.end_date,
+                comment=_interest_comment(deposit),
+            )
+        else:
+            income.amount = amount
+            income.save(update_fields=["amount"])
+    elif income is not None:
+        income.delete()
+
+    term.accrued_interest = amount
+    term.income_edited = True
+    term.save(update_fields=["accrued_interest", "income_edited"])
+    return amount
 
 
 @transaction.atomic

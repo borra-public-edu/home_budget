@@ -5,13 +5,14 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import DepositCloseForm, DepositCreateForm, DepositProlongForm
+from .forms import DepositCloseForm, DepositCreateForm, DepositIncomeForm, DepositProlongForm
 from .models import Deposit
 from .services import (
     close_deposit,
     deposit_analytics,
     interest_amount,
     prolong_deposit,
+    set_accrued_interest,
 )
 
 
@@ -61,9 +62,7 @@ def deposit_create(request):
     )
 
 
-@login_required
-def deposit_detail(request, pk):
-    deposit = _get_deposit(request, pk)
+def _detail_context(deposit: Deposit, income_form=None) -> dict:
     terms = deposit.terms.order_by("start_date")
     term = deposit.current_term
     expected = (
@@ -71,10 +70,47 @@ def deposit_detail(request, pk):
         if term
         else 0
     )
+    return {
+        "deposit": deposit,
+        "terms": terms,
+        "term": term,
+        "expected": expected,
+        "income_form": (
+            income_form
+            if income_form is not None
+            else DepositIncomeForm(deposit=deposit)
+        ),
+    }
+
+
+@login_required
+def deposit_detail(request, pk):
+    deposit = _get_deposit(request, pk)
     return render(
-        request,
-        "deposits/deposit_detail.html",
-        {"deposit": deposit, "terms": terms, "term": term, "expected": expected},
+        request, "deposits/deposit_detail.html", _detail_context(deposit)
+    )
+
+
+@login_required
+def deposit_income(request, pk):
+    deposit = _get_deposit(request, pk)
+    if request.method != "POST":
+        return redirect("deposits:detail", pk=deposit.pk)
+
+    form = DepositIncomeForm(request.POST, deposit=deposit)
+    if form.is_valid():
+        try:
+            amount = set_accrued_interest(
+                deposit, form.cleaned_data["accrued_interest"]
+            )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(request, f"Доход по вкладу сохранён: {amount} ₽.")
+        return redirect("deposits:detail", pk=deposit.pk)
+
+    return render(
+        request, "deposits/deposit_detail.html", _detail_context(deposit, form)
     )
 
 

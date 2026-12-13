@@ -51,8 +51,6 @@ class Deposit(models.Model):
         "Статус", max_length=20, choices=Status.choices, default=Status.ACTIVE
     )
     closed_at = models.DateField("Дата закрытия", null=True, blank=True)
-    auto_renewal = models.BooleanField("Автопролонгация по договору", default=False)
-    comment = models.TextField("Комментарий", blank=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:
@@ -110,6 +108,11 @@ class DepositTerm(models.Model):
     )
     accrued_interest = models.DecimalField(
         "Начислено процентов", max_digits=12, decimal_places=2, default=Decimal("0")
+    )
+    income_edited = models.BooleanField(
+        "Доход задан вручную",
+        default=False,
+        help_text="Если включено, авторасчёт процентов не перезаписывает доход.",
     )
     closed_early = models.BooleanField("Закрыт досрочно", default=False)
 

@@ -21,13 +21,12 @@
             {% else %}закрыт{% endif %}
           </strong>
         </li>
-        <li class="list-group-item d-flex justify-content-between"><span>Автопролонгация</span><strong>{% if deposit.auto_renewal %}да{% else %}нет{% endif %}</strong></li>
         {% if deposit.closed_at %}
           <li class="list-group-item d-flex justify-content-between"><span>Дата закрытия</span><strong>{{ deposit.closed_at|date:"d.m.Y" }}</strong></li>
         {% endif %}
       </ul>
-      {% if deposit.comment %}
-        <div class="card-body text-muted small">{{ deposit.comment }}</div>
+      {% if deposit.account.comment %}
+        <div class="card-body text-muted small">{{ deposit.account.comment }}</div>
       {% endif %}
     </div>
 
@@ -58,6 +57,13 @@
             Ожидаемый доход за текущий срок: <strong>{{ expected|floatformat:2 }} ₽</strong>.
             {% if term.accrued_interest %}Уже начислено: {{ term.accrued_interest|floatformat:2 }} ₽.{% endif %}
           </div>
+          {% if deposit.status != 'closed_early' %}
+            <form class="mt-3" method="post" action="{% url 'deposits:income' deposit.pk %}">
+              {% csrf_token %}
+              {% include "includes/form.html" with form=income_form %}
+              <button class="btn btn-outline-secondary btn-sm" type="submit">Сохранить доход</button>
+            </form>
+          {% endif %}
         {% else %}
           <div class="text-muted">Сроки не заданы.</div>
         {% endif %}
