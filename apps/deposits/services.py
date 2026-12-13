@@ -11,6 +11,7 @@ from .models import Deposit
 
 MONEY = Decimal("0.01")
 INTEREST_CATEGORY = "Проценты по вкладам"
+EARLY_INCOME_DEFAULT = Decimal("0.01")
 
 
 def interest_amount(amount: Decimal, rate: Decimal, days: int) -> Decimal:
@@ -185,10 +186,13 @@ def close_deposit(
     target_account=None,
     early: bool = False,
     close_date: date | None = None,
+    income: Decimal | None = None,
 ) -> Decimal:
-    """Закрывает вклад. При досрочном закрытии проценты не начисляются.
+    """Закрывает вклад и переводит его деньги на target_account.
 
-    Тело вклада переводится на target_account, счёт вклада обнуляется.
+    При закрытии по окончании срока доход рассчитывается по ставке. При
+    досрочном закрытии доход задаётся вручную: по умолчанию 0.01 ₽, можно
+    указать свою сумму или 0, если проценты не начисляются.
     """
     if deposit.status != Deposit.Status.ACTIVE:
         raise ValueError("Закрыть можно только активный вклад.")
@@ -200,6 +204,38 @@ def close_deposit(
     interest = Decimal("0.00")
     if early:
         term.closed_early = True
+        income = (
+            EARLY_INCOME_DEFAULT if income is None else Decimal(income)
+        ).quantize(MONEY, rounding=ROUND_HALF_UP)
+        if income < 0:
+            raise ValueError("Доход не может быть отрицательным.")
+        existing = _interest_transaction(deposit, term)
+        if income > 0:
+            category, _ = Category.objects.get_or_create(
+                user_id=deposit.user_id,
+                name=INTEREST_CATEGORY,
+                kind=Category.Kind.INCOME,
+            )
+            if existing is None:
+                Transaction.objects.create(
+                    user_id=deposit.user_id,
+                    account=deposit.account,
+                    category=category,
+                    kind=Category.Kind.INCOME,
+                    amount=income,
+                    date=closed_at,
+                    comment=_interest_comment(deposit),
+                )
+            else:
+                existing.amount = income
+                existing.date = closed_at
+                existing.comment = _interest_comment(deposit)
+                existing.save(update_fields=["amount", "date", "comment"])
+        elif existing is not None:
+            existing.delete()
+        term.accrued_interest = income
+        term.income_edited = True
+        interest = income
     else:
         interest = accrue_interest(deposit, term)
 
@@ -213,7 +249,7 @@ def close_deposit(
             comment=f"Возврат вклада «{deposit.account.display_name}»",
         )
 
-    term.save(update_fields=["closed_early"])
+    term.save(update_fields=["closed_early", "accrued_interest", "income_edited"])
     deposit.status = Deposit.Status.CLOSED_EARLY if early else Deposit.Status.CLOSED
     deposit.closed_at = closed_at
     deposit.save(update_fields=["status", "closed_at"])

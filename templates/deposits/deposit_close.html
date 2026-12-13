@@ -9,11 +9,12 @@
       </div>
       <div class="card-body">
         <p>
-          Сумма к возврату: <strong class="money">{{ deposit.account.balance|floatformat:2 }} ₽</strong>
+          Сумма на счёте вклада: <strong class="money">{{ deposit.account.balance|floatformat:2 }} ₽</strong>
         </p>
         {% if early %}
           <div class="alert alert-warning">
-            При досрочном закрытии проценты не начисляются — доход по вкладу будет равен нулю.
+            При досрочном закрытии доход начисляется вручную. По умолчанию — 0.01 ₽;
+            укажите свою сумму или 0, если проценты не начисляются.
           </div>
         {% else %}
           <div class="alert alert-info">

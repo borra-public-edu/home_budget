@@ -166,15 +166,24 @@ def _close(request, pk, early: bool):
         messages.error(request, "Закрыть можно только активный вклад.")
         return redirect("deposits:detail", pk=deposit.pk)
 
-    form = DepositCloseForm(request.POST or None, deposit=deposit)
+    form = DepositCloseForm(request.POST or None, deposit=deposit, early=early)
     if request.method == "POST" and form.is_valid():
         interest = close_deposit(
             deposit,
             target_account=form.cleaned_data["target_account"],
             early=early,
+            income=form.cleaned_data.get("income"),
         )
         if early:
-            messages.success(request, "Вклад закрыт досрочно. Проценты не начислены.")
+            if interest > 0:
+                messages.success(
+                    request,
+                    f"Вклад закрыт досрочно. Начислено процентов: {interest} ₽.",
+                )
+            else:
+                messages.success(
+                    request, "Вклад закрыт досрочно. Доход не начислен."
+                )
         else:
             messages.success(request, f"Вклад закрыт. Начислено процентов: {interest} ₽.")
         return redirect("deposits:detail", pk=deposit.pk)

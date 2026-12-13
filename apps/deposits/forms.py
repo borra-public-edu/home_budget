@@ -8,7 +8,7 @@ from apps.accounts.forms import BootstrapMixin
 from apps.finance.models import Account, Bank
 
 from .models import Deposit
-from .services import interest_amount
+from .services import EARLY_INCOME_DEFAULT, interest_amount
 
 
 class DepositCreateForm(BootstrapMixin, forms.Form):
@@ -189,12 +189,26 @@ class DepositCloseForm(BootstrapMixin, forms.Form):
         label="Куда вернуть деньги",
         queryset=Account.objects.none(),
         required=False,
-        help_text="Счёт, на который вернётся тело вклада.",
+        help_text="Счёт, на который вернутся деньги со вклада.",
+    )
+    income = MoneyInputField(
+        label="Доход при досрочном закрытии, ₽",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0"),
+        initial=EARLY_INCOME_DEFAULT,
+        help_text=(
+            "По умолчанию 0.01 ₽. Укажите 0, если проценты не начисляются; "
+            "можно ввести свою сумму."
+        ),
     )
 
-    def __init__(self, *args, deposit: Deposit, **kwargs):
+    def __init__(self, *args, deposit: Deposit, early: bool = False, **kwargs):
         super().__init__(*args, **kwargs)
         self.deposit = deposit
+        self.early = early
+        if not early:
+            self.fields.pop("income")
         self.fields["target_account"].queryset = (
             Account.objects.filter(user=deposit.user, is_active=True)
             .exclude(pk=deposit.account_id)

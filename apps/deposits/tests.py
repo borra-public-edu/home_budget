@@ -174,18 +174,49 @@ class DepositServiceTests(TestCase):
         self.assertEqual(self.deposit.terms.count(), 1)
         self.assertFalse(Transaction.objects.exists())
 
-    def test_early_close_gives_no_interest(self):
+    def test_early_close_default_income(self):
         interest = close_deposit(
             self.deposit, target_account=self.target, early=True
         )
 
-        self.assertEqual(interest, Decimal("0.00"))
-        self.assertEqual(Transaction.objects.count(), 0)
+        self.assertEqual(interest, Decimal("0.01"))
+        self.assertEqual(Transaction.objects.count(), 1)
         self.deposit.refresh_from_db()
         self.assertEqual(self.deposit.status, Deposit.Status.CLOSED_EARLY)
-        self.assertEqual(self.target.balance, Decimal("100000.00"))
+        self.assertEqual(self.target.balance, Decimal("100000.01"))
         self.assertFalse(self.account.is_active)
         self.assertTrue(self.deposit.current_term.closed_early)
+        self.assertEqual(
+            self.deposit.current_term.accrued_interest, Decimal("0.01")
+        )
+
+    def test_early_close_zero_income(self):
+        interest = close_deposit(
+            self.deposit,
+            target_account=self.target,
+            early=True,
+            income=Decimal("0"),
+        )
+
+        self.assertEqual(interest, Decimal("0.00"))
+        self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.target.balance, Decimal("100000.00"))
+
+    def test_early_close_custom_income(self):
+        interest = close_deposit(
+            self.deposit,
+            target_account=self.target,
+            early=True,
+            income=Decimal("500.00"),
+        )
+
+        self.assertEqual(interest, Decimal("500.00"))
+        self.assertEqual(self.target.balance, Decimal("100500.00"))
+        transaction = Transaction.objects.get(account=self.account)
+        self.assertEqual(transaction.amount, Decimal("500.00"))
+        self.assertEqual(
+            transaction.comment, "Проценты по вкладу «Вклад (1234)»"
+        )
 
     def test_full_close_credits_interest_and_returns_body(self):
         interest = close_deposit(self.deposit, target_account=self.target)
@@ -529,9 +560,33 @@ class DepositViewTests(TestCase):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))
         response = self.client.post(
             reverse("deposits:close_early", args=[deposit.pk]),
-            {"target_account": self.target_account.pk},
+            {"target_account": self.target_account.pk, "income": "0.01"},
+        )
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(self.target_account.balance, Decimal("1000.01"))
+
+    def test_close_early_view_zero_income(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.post(
+            reverse("deposits:close_early", args=[deposit.pk]),
+            {"target_account": self.target_account.pk, "income": "0"},
         )
         self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
         deposit.refresh_from_db()
         self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
         self.assertFalse(Transaction.objects.exists())
+        self.assertEqual(self.target_account.balance, Decimal("1000.00"))
+
+    def test_close_early_view_custom_income(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.post(
+            reverse("deposits:close_early", args=[deposit.pk]),
+            {"target_account": self.target_account.pk, "income": "250"},
+        )
+        self.assertRedirects(response, reverse("deposits:detail", args=[deposit.pk]))
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
+        self.assertEqual(self.target_account.balance, Decimal("1250.00"))
