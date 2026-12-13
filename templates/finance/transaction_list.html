@@ -4,6 +4,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h3 mb-0">Операции</h1>
   <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_operations:transfers' %}">Переводы</a>
     <a class="btn btn-outline-secondary" href="{% url 'finance_operations:transfer_create' %}">Перевод</a>
     <a class="btn btn-primary" href="{% url 'finance_operations:create' %}">+ Операция</a>
   </div>

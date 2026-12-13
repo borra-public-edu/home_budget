@@ -167,6 +167,19 @@ class FinanceViewTests(TestCase):
         self.assertEqual(transaction.kind, Category.Kind.EXPENSE)
         self.assertEqual(transaction.user, self.user)
 
+    def test_operations_page_links_to_transfers_list(self):
+        response = self.client.get(reverse("finance_operations:list"))
+        content = response.content.decode()
+        transfers_url = reverse("finance_operations:transfers")
+        transfers_link = (
+            f'<a class="btn btn-outline-secondary" href="{transfers_url}">Переводы</a>'
+        )
+        self.assertIn(transfers_link, content)
+        self.assertLess(
+            content.index(transfers_url),
+            content.index(reverse("finance_operations:transfer_create")),
+        )
+
     def test_create_account_view_sets_user(self):
         response = self.client.post(
             reverse("finance_accounts:create"),
