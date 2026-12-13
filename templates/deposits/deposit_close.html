@@ -5,7 +5,7 @@
   <div class="col-md-7 col-lg-6">
     <div class="card {% if early %}border-danger{% endif %}">
       <div class="card-header {% if early %}text-danger{% endif %}">
-        {% if early %}Досрочное закрытие{% else %}Закрытие вклада{% endif %} «{{ deposit.bank }}»
+        {% if early %}Досрочное закрытие{% else %}Закрытие вклада{% endif %} «{{ deposit.account.display_name }}»
       </div>
       <div class="card-body">
         <p>
@@ -13,8 +13,9 @@
         </p>
         {% if early %}
           <div class="alert alert-warning">
-            При досрочном закрытии доход начисляется вручную. По умолчанию — 0.01 ₽;
-            укажите свою сумму или 0, если проценты не начисляются.
+            При досрочном закрытии доход начисляется вручную. По умолчанию — 0,01%
+            годовых от суммы вклада за фактическое число прошедших дней; укажите
+            свою сумму или 0, если проценты не начисляются.
           </div>
         {% else %}
           <div class="alert alert-info">

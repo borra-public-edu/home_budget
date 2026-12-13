@@ -8,7 +8,7 @@ from apps.accounts.forms import BootstrapMixin
 from apps.finance.models import Account, Bank
 
 from .models import Deposit
-from .services import EARLY_INCOME_DEFAULT, interest_amount
+from .services import default_early_income, interest_amount
 
 
 class DepositCreateForm(BootstrapMixin, forms.Form):
@@ -196,10 +196,10 @@ class DepositCloseForm(BootstrapMixin, forms.Form):
         max_digits=12,
         decimal_places=2,
         min_value=Decimal("0"),
-        initial=EARLY_INCOME_DEFAULT,
         help_text=(
-            "По умолчанию 0.01 ₽. Укажите 0, если проценты не начисляются; "
-            "можно ввести свою сумму."
+            "По умолчанию — 0,01% годовых от суммы вклада за фактическое число "
+            "прошедших дней. Можно ввести свою сумму или 0, если проценты "
+            "не начисляются."
         ),
     )
 
@@ -209,6 +209,12 @@ class DepositCloseForm(BootstrapMixin, forms.Form):
         self.early = early
         if not early:
             self.fields.pop("income")
+        elif not self.is_bound:
+            term = deposit.current_term
+            days = (date.today() - term.start_date).days if term else 0
+            self.fields["income"].initial = default_early_income(
+                deposit.account.balance, days
+            )
         self.fields["target_account"].queryset = (
             Account.objects.filter(user=deposit.user, is_active=True)
             .exclude(pk=deposit.account_id)

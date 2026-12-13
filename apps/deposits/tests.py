@@ -7,12 +7,13 @@ from django.urls import reverse
 
 from apps.finance.models import Account, Bank, Category, Transaction, Transfer
 
-from .forms import DepositCreateForm, DepositProlongForm
+from .forms import DepositCloseForm, DepositCreateForm, DepositProlongForm
 from .models import Deposit, DepositTerm, days_to_months
 from .services import (
     INTEREST_CATEGORY,
     accrue_interest,
     close_deposit,
+    default_early_income,
     deposit_analytics,
     interest_amount,
     prolong_deposit,
@@ -174,21 +175,46 @@ class DepositServiceTests(TestCase):
         self.assertEqual(self.deposit.terms.count(), 1)
         self.assertFalse(Transaction.objects.exists())
 
-    def test_early_close_default_income(self):
-        interest = close_deposit(
-            self.deposit, target_account=self.target, early=True
+    def test_default_early_income_uses_elapsed_days(self):
+        self.assertEqual(
+            default_early_income(Decimal("100000.00"), 1), Decimal("0.03")
+        )
+        self.assertEqual(
+            default_early_income(Decimal("100000.00"), 30), Decimal("0.82")
+        )
+        self.assertEqual(
+            default_early_income(Decimal("100000.00"), 0), Decimal("0.00")
         )
 
-        self.assertEqual(interest, Decimal("0.01"))
+    def test_early_close_default_income(self):
+        interest = close_deposit(
+            self.deposit,
+            target_account=self.target,
+            early=True,
+            close_date=date(2024, 1, 2),
+        )
+
+        self.assertEqual(interest, Decimal("0.03"))
         self.assertEqual(Transaction.objects.count(), 1)
         self.deposit.refresh_from_db()
         self.assertEqual(self.deposit.status, Deposit.Status.CLOSED_EARLY)
-        self.assertEqual(self.target.balance, Decimal("100000.01"))
+        self.assertEqual(self.target.balance, Decimal("100000.03"))
         self.assertFalse(self.account.is_active)
         self.assertTrue(self.deposit.current_term.closed_early)
         self.assertEqual(
-            self.deposit.current_term.accrued_interest, Decimal("0.01")
+            self.deposit.current_term.accrued_interest, Decimal("0.03")
         )
+
+    def test_early_close_default_income_after_30_days(self):
+        interest = close_deposit(
+            self.deposit,
+            target_account=self.target,
+            early=True,
+            close_date=date(2024, 1, 31),
+        )
+
+        self.assertEqual(interest, Decimal("0.82"))
+        self.assertEqual(self.target.balance, Decimal("100000.82"))
 
     def test_early_close_zero_income(self):
         interest = close_deposit(
@@ -555,6 +581,29 @@ class DepositViewTests(TestCase):
             "Новая дата закрытия должна быть позже окончания текущего срока.",
         )
         self.assertEqual(deposit.terms.count(), 1)
+
+    def test_close_early_form_defaults_to_income_for_elapsed_days(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        term = deposit.current_term
+        days = (date.today() - term.start_date).days
+        expected = default_early_income(deposit.account.balance, days)
+
+        form = DepositCloseForm(deposit=deposit, early=True)
+
+        self.assertEqual(form.fields["income"].initial, expected)
+        self.assertGreater(expected, Decimal("0.00"))
+
+    def test_close_early_page_shows_deposit_name_and_number(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.get(
+            reverse("deposits:close_early", args=[deposit.pk])
+        )
+
+        self.assertContains(
+            response, "Досрочное закрытие «Тест (1234)»"
+        )
+        self.assertContains(response, "0,01%")
 
     def test_close_early_view(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))

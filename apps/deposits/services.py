@@ -11,7 +11,23 @@ from .models import Deposit
 
 MONEY = Decimal("0.01")
 INTEREST_CATEGORY = "Проценты по вкладам"
-EARLY_INCOME_DEFAULT = Decimal("0.01")
+# Ставка дохода при досрочном закрытии по умолчанию — 0,01% годовых.
+EARLY_INCOME_RATE = Decimal("0.01")
+
+
+def default_early_income(balance: Decimal, days: int) -> Decimal:
+    """Доход при досрочном закрытии по умолчанию.
+
+    Ставка 0,01% годовых за фактическое число прошедших дней:
+    `сумма × 0,01% / 365 × дни`.
+    """
+    if balance is None or balance <= 0 or days is None or days <= 0:
+        return Decimal("0.00")
+    value = (
+        balance * EARLY_INCOME_RATE / Decimal("100") / Decimal("365")
+        * Decimal(days)
+    )
+    return value.quantize(MONEY, rounding=ROUND_HALF_UP)
 
 
 def interest_amount(amount: Decimal, rate: Decimal, days: int) -> Decimal:
@@ -204,8 +220,11 @@ def close_deposit(
     interest = Decimal("0.00")
     if early:
         term.closed_early = True
+        days_elapsed = (closed_at - term.start_date).days
         income = (
-            EARLY_INCOME_DEFAULT if income is None else Decimal(income)
+            default_early_income(deposit.account.balance, days_elapsed)
+            if income is None
+            else Decimal(income)
         ).quantize(MONEY, rounding=ROUND_HALF_UP)
         if income < 0:
             raise ValueError("Доход не может быть отрицательным.")
