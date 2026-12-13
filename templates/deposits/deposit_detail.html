@@ -54,8 +54,12 @@
             <div class="col"><div class="text-muted small">Срок</div><div class="h5">{{ term.months }} мес.</div></div>
           </div>
           <div class="mt-3 text-muted small">
-            Ожидаемый доход за текущий срок: <strong>{{ expected|floatformat:2 }} ₽</strong>.
-            {% if term.accrued_interest %}Уже начислено: {{ term.accrued_interest|floatformat:2 }} ₽.{% endif %}
+            {% if term.income_edited %}
+              Доход по вкладу: <strong>{{ term.accrued_interest|floatformat:2 }} ₽</strong> (изменён вручную).
+            {% else %}
+              Ожидаемый доход за текущий срок: <strong>{{ expected|floatformat:2 }} ₽</strong>.
+              {% if term.accrued_interest %}Уже начислено: {{ term.accrued_interest|floatformat:2 }} ₽.{% endif %}
+            {% endif %}
           </div>
           {% if deposit.status != 'closed_early' %}
             <form class="mt-3" method="post" action="{% url 'deposits:income' deposit.pk %}">

@@ -21,6 +21,16 @@ def interest_amount(amount: Decimal, rate: Decimal, days: int) -> Decimal:
     return value.quantize(MONEY, rounding=ROUND_HALF_UP)
 
 
+def pending_income(deposit: Deposit, term=None) -> Decimal:
+    """Доход текущего срока: ручное значение или расчёт по формуле."""
+    term = term or deposit.current_term
+    if term is None:
+        return Decimal("0.00")
+    if term.accrued_interest > 0 or term.income_edited:
+        return term.accrued_interest
+    return interest_amount(deposit.balance, term.interest_rate, term.days)
+
+
 def accrue_interest(deposit: Deposit, term=None) -> Decimal:
     """Начисляет и зачисляет проценты на счёт вклада. Повторно не начисляет."""
     term = term or deposit.current_term
@@ -29,7 +39,7 @@ def accrue_interest(deposit: Deposit, term=None) -> Decimal:
     if term.accrued_interest > 0 or term.income_edited:
         return term.accrued_interest
 
-    interest = interest_amount(deposit.balance, term.interest_rate, term.days)
+    interest = pending_income(deposit, term)
     if interest > 0:
         category, _ = Category.objects.get_or_create(
             user_id=deposit.user_id,

@@ -266,6 +266,65 @@ class DepositViewTests(TestCase):
         )
         self.assertContains(response, "Доход по вкладу, ₽")
 
+    def test_edited_income_survives_prolongation(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        self.client.post(
+            reverse("deposits:income", args=[deposit.pk]),
+            {"accrued_interest": "777.00"},
+        )
+        self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]), {"new_rate": "9"}
+        )
+
+        deposit.refresh_from_db()
+        old_term = deposit.terms.order_by("start_date").first()
+        self.assertEqual(old_term.accrued_interest, Decimal("777.00"))
+        self.assertEqual(
+            Transaction.objects.get(account=deposit.account).amount,
+            Decimal("777.00"),
+        )
+
+    def test_income_form_accepts_comma_and_spaces(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        self.client.post(
+            reverse("deposits:income", args=[deposit.pk]),
+            {"accrued_interest": "1 234,56"},
+        )
+
+        deposit.refresh_from_db()
+        self.assertEqual(
+            deposit.current_term.accrued_interest, Decimal("1234.56")
+        )
+
+    def test_detail_and_prolong_show_manual_income(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        self.client.post(
+            reverse("deposits:income", args=[deposit.pk]),
+            {"accrued_interest": "777"},
+        )
+
+        detail = self.client.get(reverse("deposits:detail", args=[deposit.pk]))
+        self.assertContains(detail, "изменён вручную")
+        self.assertContains(detail, "777,00")
+
+        prolong = self.client.get(reverse("deposits:prolong", args=[deposit.pk]))
+        self.assertContains(prolong, "Доход к начислению")
+        self.assertContains(prolong, "777,00")
+
+    def test_income_form_shows_error_for_invalid_amount(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+
+        response = self.client.post(
+            reverse("deposits:income", args=[deposit.pk]),
+            {"accrued_interest": "abc"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Доход не сохранён")
+        self.assertEqual(Transaction.objects.count(), 0)
+
     def test_create_deposit_uses_only_own_banks(self):
         other = User.objects.create_user("erin", password="pass12345")
         foreign = Bank.objects.create(user=other, name="Чужой банк")

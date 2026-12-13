@@ -1,5 +1,6 @@
 """Представления вкладов."""
 from datetime import date
+from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -11,6 +12,7 @@ from .services import (
     close_deposit,
     deposit_analytics,
     interest_amount,
+    pending_income,
     prolong_deposit,
     set_accrued_interest,
 )
@@ -109,6 +111,7 @@ def deposit_income(request, pk):
             messages.success(request, f"Доход по вкладу сохранён: {amount} ₽.")
         return redirect("deposits:detail", pk=deposit.pk)
 
+    messages.error(request, "Доход не сохранён: проверьте сумму и повторите.")
     return render(
         request, "deposits/deposit_detail.html", _detail_context(deposit, form)
     )
@@ -134,7 +137,12 @@ def deposit_prolong(request, pk):
     return render(
         request,
         "deposits/deposit_prolong.html",
-        {"deposit": deposit, "term": term, "form": form},
+        {
+            "deposit": deposit,
+            "term": term,
+            "form": form,
+            "income": pending_income(deposit, term),
+        },
     )
 
 
@@ -175,6 +183,7 @@ def _close(request, pk, early: bool):
             "term": deposit.current_term,
             "form": form,
             "early": early,
+            "income": Decimal("0.00") if early else pending_income(deposit),
         },
     )
 

@@ -121,10 +121,23 @@ class DepositProlongForm(BootstrapMixin, forms.Form):
         self._apply_bootstrap()
 
 
+class MoneyInputField(forms.DecimalField):
+    """Денежное поле: принимает запятую и пробелы как разделители."""
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = (
+                value.replace("\u00a0", "")
+                .replace(" ", "")
+                .replace(",", ".")
+            )
+        return super().to_python(value)
+
+
 class DepositIncomeForm(BootstrapMixin, forms.Form):
     """Ручная правка фактического дохода (начисленных процентов) по вкладу."""
 
-    accrued_interest = forms.DecimalField(
+    accrued_interest = MoneyInputField(
         label="Доход по вкладу, ₽",
         max_digits=12,
         decimal_places=2,
