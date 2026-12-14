@@ -391,6 +391,23 @@ class DepositViewTests(TestCase):
             content,
         )
 
+    def test_list_has_history_link_for_each_deposit(self):
+        first = self._create_deposit("Первый", date(2025, 1, 1))
+        second = self._create_deposit("Второй", date(2025, 6, 1))
+
+        response = self.client.get(reverse("deposits:list"))
+        content = response.content.decode()
+
+        for deposit in (first, second):
+            history_url = reverse(
+                "finance_accounts:history", args=[deposit.account_id]
+            )
+            self.assertIn(
+                f'<a class="btn btn-sm btn-outline-primary" '
+                f'href="{history_url}">История</a>',
+                content,
+            )
+
     def _assert_links_account_not_bank(self, url_name):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))
         response = self.client.get(reverse(url_name))

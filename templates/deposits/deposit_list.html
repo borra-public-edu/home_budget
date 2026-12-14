@@ -37,6 +37,7 @@
           </td>
           <td class="text-end">
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'deposits:detail' deposit.pk %}">Открыть</a>
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'finance_accounts:history' deposit.account.pk %}">История</a>
           </td>
         </tr>
       {% empty %}
