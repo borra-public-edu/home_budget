@@ -86,6 +86,7 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
             type=Account.Type.DEPOSIT,
             bank=data["bank"],
             number=data["account_number"],
+            opened_at=start_date,
             comment=data["account_comment"],
             initial_balance=data["amount"],
         )

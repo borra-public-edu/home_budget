@@ -9,6 +9,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from .forms import DepositCloseForm, DepositCreateForm, DepositIncomeForm, DepositProlongForm
 from .models import Deposit
 from .services import (
+    TERM_NOT_FINISHED_ERROR,
     close_deposit,
     deposit_analytics,
     interest_amount,
@@ -125,6 +126,10 @@ def deposit_prolong(request, pk):
         return redirect("deposits:detail", pk=deposit.pk)
 
     term = deposit.current_term
+    if term and date.today() < term.end_date:
+        messages.error(request, TERM_NOT_FINISHED_ERROR)
+        return redirect("deposits:detail", pk=deposit.pk)
+
     form = DepositProlongForm(request.POST or None, deposit=deposit)
     if request.method == "POST" and form.is_valid():
         new_term, accrued = prolong_deposit(
@@ -166,6 +171,11 @@ def _close(request, pk, early: bool):
         messages.error(request, "Закрыть можно только активный вклад.")
         return redirect("deposits:detail", pk=deposit.pk)
 
+    term = deposit.current_term
+    if not early and term and date.today() < term.end_date:
+        messages.error(request, TERM_NOT_FINISHED_ERROR)
+        return redirect("deposits:detail", pk=deposit.pk)
+
     form = DepositCloseForm(request.POST or None, deposit=deposit, early=early)
     if request.method == "POST" and form.is_valid():
         interest = close_deposit(
@@ -193,7 +203,7 @@ def _close(request, pk, early: bool):
         "deposits/deposit_close.html",
         {
             "deposit": deposit,
-            "term": deposit.current_term,
+            "term": term,
             "form": form,
             "early": early,
             "income": Decimal("0.00") if early else pending_income(deposit),

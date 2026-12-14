@@ -16,15 +16,28 @@ class AccountForm(BootstrapMixin, forms.ModelForm):
             "type",
             "bank",
             "number",
-            "comment",
+            "opened_at",
             "initial_balance",
             "is_active",
+            "comment",
         )
+        widgets = {
+            "opened_at": forms.DateInput(
+                attrs={"type": "date"}, format="%Y-%m-%d"
+            ),
+        }
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.user = user
         self.fields["bank"].queryset = Bank.objects.filter(user=user)
+        self.fields["opened_at"].input_formats = ["%Y-%m-%d"]
+        if not self.instance.pk or self.instance.type != Account.Type.DEPOSIT:
+            self.fields["type"].choices = [
+                choice
+                for choice in Account.Type.choices
+                if choice[0] != Account.Type.DEPOSIT
+            ]
         self._apply_bootstrap()
 
     def clean(self):
@@ -32,6 +45,13 @@ class AccountForm(BootstrapMixin, forms.ModelForm):
         account_type = cleaned.get("type")
         bank = cleaned.get("bank")
         number = cleaned.get("number")
+        if account_type == Account.Type.DEPOSIT and not (
+            self.instance.pk and self.instance.type == Account.Type.DEPOSIT
+        ):
+            self.add_error(
+                "type",
+                "Вклад создаётся только через форму создания вклада.",
+            )
         requires_bank = account_type in {
             Account.Type.CARD,
             Account.Type.DEPOSIT,

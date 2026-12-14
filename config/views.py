@@ -6,6 +6,7 @@ from django.shortcuts import render
 
 from apps.budgets.services import budget_rows
 from apps.deposits.models import Deposit
+from apps.finance.models import Account
 from apps.finance.services import month_bounds, period_totals
 
 
@@ -15,8 +16,14 @@ def dashboard(request):
     start, end = month_bounds(today)
     totals = period_totals(request.user, start, end)
 
-    accounts = list(request.user.accounts.select_related().all())
-    accounts_total = sum((account.balance for account in accounts), 0)
+    accounts_total = sum(
+        (account.balance for account in request.user.accounts.all()), 0
+    )
+    accounts = list(
+        request.user.accounts.filter(is_active=True)
+        .exclude(type=Account.Type.DEPOSIT)
+        .select_related("bank")
+    )
 
     deposits = list(
         Deposit.objects.filter(user=request.user, status=Deposit.Status.ACTIVE)
@@ -33,9 +40,9 @@ def dashboard(request):
         {
             "period": start,
             "totals": totals,
-            "accounts": accounts,
+            "accounts": accounts[:10],
             "accounts_total": accounts_total,
-            "deposits": deposits[:5],
+            "deposits": deposits[:6],
             "budgets": budget_rows(request.user, start),
             "recent": request.user.transactions.select_related(
                 "account", "category"

@@ -6,11 +6,41 @@
   <a class="btn btn-primary" href="{% url 'finance_accounts:create' %}">+ Счёт</a>
 </div>
 
+<form class="row g-2 mb-3" method="get">
+  <div class="col-auto">
+    <select class="form-select" name="type">
+      <option value="">Все типы</option>
+      {% for value, label in account_types %}
+        <option value="{{ value }}" {% if account_type == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <select class="form-select" name="bank">
+      <option value="">Все банки</option>
+      {% for bank in banks %}
+        <option value="{{ bank.pk }}" {% if bank_id == bank.pk|stringformat:"s" %}selected{% endif %}>{{ bank.name }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="col-auto">
+    <select class="form-select" name="status">
+      <option value="">Все статусы</option>
+      <option value="active" {% if status == 'active' %}selected{% endif %}>Активные</option>
+      <option value="closed" {% if status == 'closed' %}selected{% endif %}>Закрытые</option>
+    </select>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-outline-primary" type="submit">Фильтр</button>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:list' %}">Сброс</a>
+  </div>
+</form>
+
 <div class="card">
   <div class="table-responsive">
     <table class="table mb-0 align-middle">
       <thead>
-        <tr><th>Название</th><th>Тип</th><th>Банк</th><th>Комментарий</th><th class="text-end">Начальный</th><th class="text-end">Баланс</th><th>Статус</th><th></th></tr>
+        <tr><th>Название</th><th>Тип</th><th>Банк</th><th>Дата открытия</th><th>Комментарий</th><th class="text-end">Начальный</th><th class="text-end">Баланс</th><th>Статус</th><th></th></tr>
       </thead>
       <tbody>
       {% for account in accounts %}
@@ -18,6 +48,7 @@
           <td>{{ account.display_name }}</td>
           <td>{{ account.get_type_display }}</td>
           <td>{{ account.bank|default:"—" }}</td>
+          <td>{{ account.opened_at|date:"d.m.Y" }}</td>
           <td class="small text-muted">{{ account.comment|default:"—" }}</td>
           <td class="text-end money">{{ account.initial_balance|floatformat:2 }} ₽</td>
           <td class="text-end money fw-semibold">{{ account.balance|floatformat:2 }} ₽</td>
@@ -28,11 +59,11 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="8" class="text-muted p-3">Счетов пока нет.</td></tr>
+        <tr><td colspan="9" class="text-muted p-3">Счетов по выбранным условиям нет.</td></tr>
       {% endfor %}
       </tbody>
       <tfoot>
-        <tr class="table-light"><th colspan="5">Итого</th><th class="text-end money">{{ total|floatformat:2 }} ₽</th><th colspan="2"></th></tr>
+        <tr class="table-light"><th colspan="6">Итого</th><th class="text-end money">{{ total|floatformat:2 }} ₽</th><th colspan="2"></th></tr>
       </tfoot>
     </table>
   </div>

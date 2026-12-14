@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.urls import reverse
 
+from .forms import AccountForm
 from .models import Account, Bank, Category, Transaction, Transfer
 
 
@@ -186,6 +187,7 @@ class FinanceViewTests(TestCase):
             {
                 "name": "Наличные",
                 "type": "cash",
+                "opened_at": "2026-01-01",
                 "initial_balance": "500.00",
                 "is_active": "on",
             },
@@ -193,6 +195,7 @@ class FinanceViewTests(TestCase):
         self.assertRedirects(response, reverse("finance_accounts:list"))
         account = Account.objects.get(name="Наличные")
         self.assertEqual(account.user, self.user)
+        self.assertEqual(account.opened_at, date(2026, 1, 1))
         self.assertEqual(account.balance, Decimal("500.00"))
 
     def test_create_account_view_allows_duplicate_names(self):
@@ -202,6 +205,7 @@ class FinanceViewTests(TestCase):
                 {
                     "name": "Повтор",
                     "type": "cash",
+                    "opened_at": "2026-01-01",
                     "initial_balance": "0.00",
                     "is_active": "on",
                 },
@@ -219,6 +223,7 @@ class FinanceViewTests(TestCase):
                 "type": "card",
                 "bank": self.bank.pk,
                 "number": "9876",
+                "opened_at": "2026-02-03",
                 "comment": "Основная",
                 "initial_balance": "0.00",
                 "is_active": "on",
@@ -228,6 +233,7 @@ class FinanceViewTests(TestCase):
         account = Account.objects.get(name="Зарплатная карта")
         self.assertEqual(account.bank, self.bank)
         self.assertEqual(account.number, "9876")
+        self.assertEqual(account.opened_at, date(2026, 2, 3))
         self.assertEqual(account.comment, "Основная")
         self.assertEqual(str(account), "Зарплатная карта (9876)")
 
@@ -238,6 +244,7 @@ class FinanceViewTests(TestCase):
                 "name": "Карта без банка",
                 "type": "card",
                 "number": "9876",
+                "opened_at": "2026-01-01",
                 "initial_balance": "0.00",
                 "is_active": "on",
             },
@@ -245,6 +252,163 @@ class FinanceViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Выберите банк для этого типа счёта.")
         self.assertFalse(Account.objects.filter(name="Карта без банка").exists())
+
+    def test_account_list_shows_opening_date(self):
+        account = Account.objects.create(
+            user=self.user,
+            name="Старый счёт",
+            type=Account.Type.CASH,
+            opened_at=date(2024, 5, 17),
+        )
+
+        response = self.client.get(reverse("finance_accounts:list"))
+
+        self.assertContains(response, "Дата открытия")
+        self.assertContains(response, "17.05.2024")
+        self.assertContains(response, account.display_name)
+
+    def test_create_account_form_excludes_deposit_type(self):
+        response = self.client.get(reverse("finance_accounts:create"))
+
+        self.assertNotContains(response, '<option value="deposit"')
+
+    def test_deposit_account_cannot_be_created_from_account_form(self):
+        response = self.client.post(
+            reverse("finance_accounts:create"),
+            {
+                "name": "Вклад через счёт",
+                "type": "deposit",
+                "bank": self.bank.pk,
+                "number": "1234",
+                "opened_at": "2026-01-01",
+                "initial_balance": "1000.00",
+                "is_active": "on",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            Account.objects.filter(name="Вклад через счёт").exists()
+        )
+
+    def test_account_form_has_comment_as_last_field(self):
+        form = AccountForm(self.user)
+
+        self.assertEqual(list(form.fields)[-1], "comment")
+
+    def test_account_list_filters_by_type_bank_and_status(self):
+        Account.objects.create(
+            user=self.user,
+            name="Карта Сбера",
+            type=Account.Type.CARD,
+            bank=self.bank,
+            number="1111",
+            is_active=True,
+        )
+        Account.objects.create(
+            user=self.user,
+            name="Закрытая карта",
+            type=Account.Type.CARD,
+            bank=self.bank,
+            number="2222",
+            is_active=False,
+        )
+        other_bank = Bank.objects.create(user=self.user, name="Другой банк")
+        Account.objects.create(
+            user=self.user,
+            name="Карта другого банка",
+            type=Account.Type.CARD,
+            bank=other_bank,
+            number="3333",
+            is_active=True,
+        )
+
+        response = self.client.get(
+            reverse("finance_accounts:list"),
+            {"type": "card", "bank": self.bank.pk, "status": "active"},
+        )
+
+        self.assertContains(response, "Карта Сбера")
+        self.assertNotContains(response, "Закрытая карта")
+        self.assertNotContains(response, "Карта другого банка")
+
+        response = self.client.get(
+            reverse("finance_accounts:list"), {"status": "closed"}
+        )
+
+        self.assertContains(response, "Закрытая карта")
+        self.assertNotContains(response, "Карта Сбера")
+
+    def test_category_list_filters_by_kind_and_status(self):
+        Category.objects.create(
+            user=self.user,
+            name="Зарплата",
+            kind=Category.Kind.INCOME,
+        )
+        Category.objects.create(
+            user=self.user,
+            name="Старая категория",
+            kind=Category.Kind.INCOME,
+            is_archived=True,
+        )
+
+        response = self.client.get(
+            reverse("finance_categories:list"),
+            {"kind": "income", "status": "active"},
+        )
+
+        self.assertContains(response, "Зарплата")
+        self.assertNotContains(response, "Старая категория")
+        self.assertNotContains(response, self.category.name)
+
+        response = self.client.get(
+            reverse("finance_categories:list"), {"status": "archived"}
+        )
+
+        self.assertContains(response, "Старая категория")
+        self.assertNotContains(response, "Зарплата")
+
+    def test_dashboard_accounts_block_filters_and_limits(self):
+        card = Account.objects.create(
+            user=self.user,
+            name="Карта дашборда",
+            type=Account.Type.CARD,
+            bank=self.bank,
+            number="4444",
+            is_active=True,
+        )
+        deposit = Account.objects.create(
+            user=self.user,
+            name="Вклад дашборда",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="5555",
+            is_active=True,
+        )
+        closed = Account.objects.create(
+            user=self.user,
+            name="Закрытый счёт",
+            type=Account.Type.CASH,
+            is_active=False,
+        )
+        for index in range(12):
+            Account.objects.create(
+                user=self.user,
+                name=f"Счёт {index}",
+                type=Account.Type.CASH,
+                is_active=True,
+            )
+
+        response = self.client.get(reverse("dashboard"))
+        dashboard_accounts = response.context["accounts"]
+
+        self.assertEqual(len(dashboard_accounts), 10)
+        self.assertIn(card, dashboard_accounts)
+        self.assertNotIn(deposit, dashboard_accounts)
+        self.assertNotIn(closed, dashboard_accounts)
+        self.assertContains(response, "Карта дашборда")
+        self.assertContains(response, "Банк")
+        self.assertContains(response, self.bank.name)
 
     def test_create_category_view_sets_user(self):
         response = self.client.post(

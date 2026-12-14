@@ -34,10 +34,42 @@ def _get_transaction(request, pk) -> Transaction:
 
 @login_required
 def account_list(request):
-    accounts = request.user.accounts.all()
+    accounts = request.user.accounts.select_related("bank")
+
+    account_type = request.GET.get("type", "")
+    if account_type in {choice[0] for choice in Account.Type.choices}:
+        accounts = accounts.filter(type=account_type)
+    else:
+        account_type = ""
+
+    bank_id = request.GET.get("bank", "")
+    if bank_id.isdigit():
+        accounts = accounts.filter(bank_id=bank_id)
+    else:
+        bank_id = ""
+
+    status = request.GET.get("status", "")
+    if status == "active":
+        accounts = accounts.filter(is_active=True)
+    elif status == "closed":
+        accounts = accounts.filter(is_active=False)
+    else:
+        status = ""
+
+    accounts = list(accounts)
     total = sum((account.balance for account in accounts), Decimal("0.00"))
     return render(
-        request, "finance/account_list.html", {"accounts": accounts, "total": total}
+        request,
+        "finance/account_list.html",
+        {
+            "accounts": accounts,
+            "total": total,
+            "banks": request.user.banks.all(),
+            "account_types": Account.Type.choices,
+            "account_type": account_type,
+            "bank_id": bank_id,
+            "status": status,
+        },
     )
 
 
@@ -152,7 +184,26 @@ def bank_delete(request, pk):
 @login_required
 def category_list(request):
     categories = request.user.categories.all()
-    return render(request, "finance/category_list.html", {"categories": categories})
+
+    kind = request.GET.get("kind", "")
+    if kind in (Category.Kind.INCOME, Category.Kind.EXPENSE):
+        categories = categories.filter(kind=kind)
+    else:
+        kind = ""
+
+    status = request.GET.get("status", "")
+    if status == "active":
+        categories = categories.filter(is_archived=False)
+    elif status == "archived":
+        categories = categories.filter(is_archived=True)
+    else:
+        status = ""
+
+    return render(
+        request,
+        "finance/category_list.html",
+        {"categories": categories, "kind": kind, "status": status},
+    )
 
 
 @login_required

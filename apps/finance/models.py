@@ -1,4 +1,5 @@
 """Модели домена финансов: счета, категории, операции, переводы."""
+from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -69,6 +70,11 @@ class Account(models.Model):
         default="",
         validators=[RegexValidator(r"^\d{4}$", "Введите ровно 4 цифры.")],
         help_text="4 цифры. Для типов «Карта», «Вклад» и «Банковский счёт».",
+    )
+    opened_at = models.DateField(
+        "Дата открытия",
+        default=date.today,
+        help_text="Дата, когда счёт был открыт.",
     )
     comment = models.CharField(
         "Комментарий",

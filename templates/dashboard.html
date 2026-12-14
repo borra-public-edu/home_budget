@@ -44,16 +44,17 @@
       </div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead><tr><th>Счёт</th><th>Тип</th><th class="text-end">Баланс</th></tr></thead>
+          <thead><tr><th>Счёт</th><th>Тип</th><th>Банк</th><th class="text-end">Баланс</th></tr></thead>
           <tbody>
           {% for account in accounts %}
             <tr>
               <td>{{ account.display_name }}</td>
               <td>{{ account.get_type_display }}</td>
+              <td>{{ account.bank|default:"—" }}</td>
               <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
             </tr>
           {% empty %}
-            <tr><td colspan="3" class="text-muted">Счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
+            <tr><td colspan="4" class="text-muted">Активных счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -97,10 +98,8 @@
         {% for deposit in deposits %}
           <li class="list-group-item d-flex justify-content-between align-items-center">
             <div>
-              {{ deposit.bank }}
-              <div class="small">
-                <a href="{% url 'finance_accounts:update' deposit.account.pk %}">{{ deposit.account.display_name }}</a>
-              </div>
+              <a href="{% url 'deposits:detail' deposit.pk %}">{{ deposit.account.display_name }}</a>
+              <div class="small text-muted">{{ deposit.bank }}</div>
             </div>
             <div class="text-end">
               <div class="money">{{ deposit.account.balance|floatformat:2 }} ₽</div>

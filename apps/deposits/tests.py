@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -11,6 +11,7 @@ from .forms import DepositCloseForm, DepositCreateForm, DepositProlongForm
 from .models import Deposit, DepositTerm, days_to_months
 from .services import (
     INTEREST_CATEGORY,
+    TERM_NOT_FINISHED_ERROR,
     accrue_interest,
     close_deposit,
     default_early_income,
@@ -174,6 +175,60 @@ class DepositServiceTests(TestCase):
 
         self.assertEqual(self.deposit.terms.count(), 1)
         self.assertFalse(Transaction.objects.exists())
+
+    def _create_future_deposit(self):
+        account = Account.objects.create(
+            user=self.user,
+            name="Будущий вклад",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="9999",
+            initial_balance=Decimal("1000.00"),
+        )
+        deposit = Deposit.objects.create(
+            user=self.user, account=account, term_days=30
+        )
+        DepositTerm.objects.create(
+            deposit=deposit,
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=30),
+            interest_rate=Decimal("10"),
+        )
+        return deposit
+
+    def test_prolongation_rejected_before_term_end(self):
+        deposit = self._create_future_deposit()
+
+        with self.assertRaisesMessage(ValueError, TERM_NOT_FINISHED_ERROR):
+            prolong_deposit(deposit, Decimal("8"))
+
+        self.assertEqual(deposit.terms.count(), 1)
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_close_at_maturity_rejected_before_term_end(self):
+        deposit = self._create_future_deposit()
+
+        with self.assertRaisesMessage(ValueError, TERM_NOT_FINISHED_ERROR):
+            close_deposit(deposit, target_account=self.target)
+
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.ACTIVE)
+        self.assertFalse(Transfer.objects.exists())
+        self.assertFalse(Transaction.objects.exists())
+
+    def test_early_close_allowed_before_term_end(self):
+        deposit = self._create_future_deposit()
+
+        interest = close_deposit(
+            deposit,
+            target_account=self.target,
+            early=True,
+            income=Decimal("0"),
+        )
+
+        deposit.refresh_from_db()
+        self.assertEqual(interest, Decimal("0.00"))
+        self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
 
     def test_default_early_income_uses_elapsed_days(self):
         self.assertEqual(
@@ -350,8 +405,30 @@ class DepositViewTests(TestCase):
             content,
         )
 
-    def test_dashboard_links_account_not_bank(self):
-        self._assert_links_account_not_bank("dashboard")
+    def test_dashboard_links_deposit_detail_not_account(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        response = self.client.get(reverse("dashboard"))
+        content = response.content.decode()
+        detail_url = reverse("deposits:detail", args=[deposit.pk])
+        self.assertIn(
+            f'<a href="{detail_url}">{deposit.account.display_name}</a>', content
+        )
+        account_url = reverse("finance_accounts:update", args=[deposit.account_id])
+        self.assertNotIn(
+            f'<a href="{account_url}">{deposit.account.display_name}</a>', content
+        )
+        self.assertLess(
+            content.index(f">{deposit.account.display_name}</a>"),
+            content.index(f">{deposit.bank.name}</div>"),
+        )
+
+    def test_dashboard_shows_at_most_six_deposits(self):
+        for index in range(7):
+            self._create_deposit(f"Вклад {index}", date(2030, 1, index + 1))
+
+        response = self.client.get(reverse("dashboard"))
+
+        self.assertEqual(len(response.context["deposits"]), 6)
 
     def test_analytics_links_account_not_bank(self):
         self._assert_links_account_not_bank("deposits:analytics")
@@ -500,6 +577,7 @@ class DepositViewTests(TestCase):
         self.assertEqual(deposit.account.type, Account.Type.DEPOSIT)
         self.assertEqual(deposit.account.balance, Decimal("100000.00"))
         self.assertEqual(deposit.account.comment, "Зарплатный")
+        self.assertEqual(deposit.account.opened_at, date(2026, 1, 1))
         self.assertEqual(deposit.term_days, 365)
         self.assertEqual(deposit.current_term.end_date, date(2027, 1, 1))
 
@@ -581,6 +659,53 @@ class DepositViewTests(TestCase):
             "Новая дата закрытия должна быть позже окончания текущего срока.",
         )
         self.assertEqual(deposit.terms.count(), 1)
+
+    def test_prolong_view_rejects_before_term_end(self):
+        deposit = self._create_deposit(
+            "Будущий", date.today() + timedelta(days=30)
+        )
+
+        response = self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]),
+            {"new_rate": "8"},
+            follow=True,
+        )
+
+        messages = [str(message) for message in response.context["messages"]]
+        self.assertIn(TERM_NOT_FINISHED_ERROR, messages)
+        self.assertEqual(deposit.terms.count(), 1)
+
+    def test_close_view_rejects_before_term_end(self):
+        deposit = self._create_deposit(
+            "Будущий", date.today() + timedelta(days=30)
+        )
+
+        response = self.client.post(
+            reverse("deposits:close", args=[deposit.pk]),
+            {"target_account": self.target_account.pk},
+            follow=True,
+        )
+
+        messages = [str(message) for message in response.context["messages"]]
+        self.assertIn(TERM_NOT_FINISHED_ERROR, messages)
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.ACTIVE)
+
+    def test_early_close_view_allowed_before_term_end(self):
+        deposit = self._create_deposit(
+            "Будущий", date.today() + timedelta(days=30)
+        )
+
+        response = self.client.post(
+            reverse("deposits:close_early", args=[deposit.pk]),
+            {"target_account": self.target_account.pk, "income": "0"},
+        )
+
+        self.assertRedirects(
+            response, reverse("deposits:detail", args=[deposit.pk])
+        )
+        deposit.refresh_from_db()
+        self.assertEqual(deposit.status, Deposit.Status.CLOSED_EARLY)
 
     def test_close_early_form_defaults_to_income_for_elapsed_days(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))

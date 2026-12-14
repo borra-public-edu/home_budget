@@ -13,6 +13,7 @@ MONEY = Decimal("0.01")
 INTEREST_CATEGORY = "Проценты по вкладам"
 # Ставка дохода при досрочном закрытии по умолчанию — 0,01% годовых.
 EARLY_INCOME_RATE = Decimal("0.01")
+TERM_NOT_FINISHED_ERROR = "Срок вклада ещё не окончен."
 
 
 def default_early_income(balance: Decimal, days: int) -> Decimal:
@@ -170,6 +171,8 @@ def prolong_deposit(
     old_term = deposit.current_term
     if old_term is None:
         raise ValueError("У вклада нет срока.")
+    if date.today() < old_term.end_date:
+        raise ValueError(TERM_NOT_FINISHED_ERROR)
 
     new_start = old_term.end_date
     if new_end_date is not None:
@@ -215,6 +218,8 @@ def close_deposit(
     term = deposit.current_term
     if term is None:
         raise ValueError("У вклада нет срока.")
+    if not early and date.today() < term.end_date:
+        raise ValueError(TERM_NOT_FINISHED_ERROR)
 
     closed_at = close_date or (date.today() if early else term.end_date)
     interest = Decimal("0.00")

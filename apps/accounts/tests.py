@@ -69,8 +69,8 @@ class DataSmokeTests(TestCase):
             term_days=365,
         )
         self.deposit.terms.create(
-            start_date=date(2026, 1, 1),
-            end_date=date(2027, 1, 1),
+            start_date=date(2025, 1, 1),
+            end_date=date(2026, 1, 1),
             interest_rate=Decimal("12.5"),
         )
         self.budget = Budget.objects.create(

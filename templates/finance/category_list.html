@@ -6,6 +6,27 @@
   <a class="btn btn-primary" href="{% url 'finance_categories:create' %}">+ Категория</a>
 </div>
 
+<form class="row g-2 mb-3" method="get">
+  <div class="col-auto">
+    <select class="form-select" name="kind">
+      <option value="">Все типы</option>
+      <option value="income" {% if kind == 'income' %}selected{% endif %}>Доходы</option>
+      <option value="expense" {% if kind == 'expense' %}selected{% endif %}>Расходы</option>
+    </select>
+  </div>
+  <div class="col-auto">
+    <select class="form-select" name="status">
+      <option value="">Все статусы</option>
+      <option value="active" {% if status == 'active' %}selected{% endif %}>Активные</option>
+      <option value="archived" {% if status == 'archived' %}selected{% endif %}>В архиве</option>
+    </select>
+  </div>
+  <div class="col-auto">
+    <button class="btn btn-outline-primary" type="submit">Фильтр</button>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_categories:list' %}">Сброс</a>
+  </div>
+</form>
+
 <div class="card">
   <div class="table-responsive">
     <table class="table mb-0 align-middle">
@@ -33,7 +54,7 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="4" class="text-muted p-3">Категорий пока нет. Создайте хотя бы одну доходную и одну расходную.</td></tr>
+        <tr><td colspan="4" class="text-muted p-3">Категорий по выбранным условиям нет.</td></tr>
       {% endfor %}
       </tbody>
     </table>
