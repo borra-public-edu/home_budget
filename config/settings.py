@@ -2,6 +2,8 @@
 from pathlib import Path
 import os
 
+from django.contrib.messages import constants as message_constants
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 SECRET_KEY = os.environ.get(
@@ -80,6 +82,9 @@ LANGUAGE_CODE = "ru-ru"
 TIME_ZONE = "Europe/Moscow"
 USE_I18N = True
 USE_TZ = True
+
+# Bootstrap использует класс alert-danger; Django по умолчанию отдаёт тег error.
+MESSAGE_TAGS = {message_constants.ERROR: "danger"}
 
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []

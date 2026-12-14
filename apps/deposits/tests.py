@@ -673,6 +673,7 @@ class DepositViewTests(TestCase):
 
         messages = [str(message) for message in response.context["messages"]]
         self.assertIn(TERM_NOT_FINISHED_ERROR, messages)
+        self.assertContains(response, "alert-danger")
         self.assertEqual(deposit.terms.count(), 1)
 
     def test_close_view_rejects_before_term_end(self):
