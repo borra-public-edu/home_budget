@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}История баланса — {{ account.display_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-0">История баланса</h1>
+    <div class="text-muted">
+      {{ account.display_name }} · {{ account.get_type_display }}
+      {% if account.bank %} · {{ account.bank }}{% endif %}
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:list' %}">К счетам</a>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:update' account.pk %}">Изменить счёт</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle">
+      <thead>
+        <tr><th>Дата</th><th>Тип</th><th>Категория</th><th class="text-end">Изменение</th><th class="text-end">Баланс</th></tr>
+      </thead>
+      <tbody>
+      {% for row in history %}
+        <tr>
+          <td>{{ row.date|date:"d.m.Y" }}</td>
+          <td>
+            {% if row.kind == 'income' or row.kind == 'transfer_in' %}
+              <span class="badge bg-success">{{ row.kind_display }}</span>
+            {% elif row.kind == 'expense' or row.kind == 'transfer_out' %}
+              <span class="badge bg-danger">{{ row.kind_display }}</span>
+            {% else %}
+              <span class="badge bg-secondary">{{ row.kind_display }}</span>
+            {% endif %}
+          </td>
+          <td>
+            {{ row.category }}
+            {% if row.comment %}<div class="small text-muted">{{ row.comment }}</div>{% endif %}
+          </td>
+          <td class="text-end money {% if row.is_positive %}text-success{% elif row.is_negative %}text-danger{% endif %}">
+            {% if row.is_positive %}+{% endif %}{{ row.amount|floatformat:2 }} ₽
+          </td>
+          <td class="text-end money fw-semibold">{{ row.balance|floatformat:2 }} ₽</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="5" class="text-muted p-3">История пуста.</td></tr>
+      {% endfor %}
+      </tbody>
+      <tfoot>
+        <tr class="table-light">
+          <th colspan="4">Текущий баланс</th>
+          <th class="text-end money">{{ account.balance|floatformat:2 }} ₽</th>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+</div>
+{% endblock %}

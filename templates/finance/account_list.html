@@ -54,6 +54,7 @@
           <td class="text-end money fw-semibold">{{ account.balance|floatformat:2 }} ₽</td>
           <td>{% if account.is_active %}<span class="badge bg-success">активен</span>{% else %}<span class="badge bg-secondary">закрыт</span>{% endif %}</td>
           <td class="text-end">
+            <a class="btn btn-sm btn-outline-primary" href="{% url 'finance_accounts:history' account.pk %}">История</a>
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'finance_accounts:update' account.pk %}">Изменить</a>
             <a class="btn btn-sm btn-outline-danger" href="{% url 'finance_accounts:delete' account.pk %}">Удалить</a>
           </td>

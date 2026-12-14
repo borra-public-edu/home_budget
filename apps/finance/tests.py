@@ -8,6 +8,7 @@ from django.urls import reverse
 
 from .forms import AccountForm
 from .models import Account, Bank, Category, Transaction, Transfer
+from .services import account_balance_history
 
 
 class FinanceModelTests(TestCase):
@@ -67,6 +68,73 @@ class FinanceModelTests(TestCase):
         )
         self.assertEqual(self.cash.balance, Decimal("1350.00"))
         self.assertEqual(self.card.balance, Decimal("-50.00"))
+
+    def test_account_balance_history_starts_with_opening_balance(self):
+        history = account_balance_history(self.cash)
+
+        self.assertEqual(len(history), 1)
+        self.assertEqual(history[0]["kind"], "opening")
+        self.assertEqual(history[0]["date"], self.cash.opened_at)
+        self.assertEqual(history[0]["category"], "Начальный баланс")
+        self.assertEqual(history[0]["balance"], Decimal("1000.00"))
+
+    def test_account_balance_history_includes_operations_and_transfers(self):
+        Transaction.objects.create(
+            user=self.user,
+            account=self.cash,
+            category=self.salary,
+            kind=Category.Kind.INCOME,
+            amount=Decimal("500.00"),
+            date=date(2026, 1, 5),
+        )
+        Transaction.objects.create(
+            user=self.user,
+            account=self.cash,
+            category=self.food,
+            kind=Category.Kind.EXPENSE,
+            amount=Decimal("200.00"),
+            date=date(2026, 1, 6),
+        )
+        Transfer.objects.create(
+            user=self.user,
+            from_account=self.card,
+            to_account=self.cash,
+            amount=Decimal("100.00"),
+            date=date(2026, 1, 7),
+        )
+        Transfer.objects.create(
+            user=self.user,
+            from_account=self.cash,
+            to_account=self.card,
+            amount=Decimal("50.00"),
+            date=date(2026, 1, 8),
+        )
+
+        history = account_balance_history(self.cash)
+
+        self.assertEqual(
+            [row["kind"] for row in history],
+            ["opening", "income", "expense", "transfer_in", "transfer_out"],
+        )
+        self.assertEqual(
+            [row["balance"] for row in history],
+            [
+                Decimal("1000.00"),
+                Decimal("1500.00"),
+                Decimal("1300.00"),
+                Decimal("1400.00"),
+                Decimal("1350.00"),
+            ],
+        )
+        self.assertEqual(history[1]["category"], "Зарплата")
+        self.assertEqual(history[2]["category"], "Продукты")
+        self.assertEqual(
+            history[3]["category"], "Перевод со счёта «Карта (1234)»"
+        )
+        self.assertEqual(
+            history[4]["category"], "Перевод на счёт «Карта (1234)»"
+        )
+        self.assertEqual(history[-1]["balance"], self.cash.balance)
 
     def test_account_names_can_repeat(self):
         first = Account.objects.create(
@@ -266,6 +334,50 @@ class FinanceViewTests(TestCase):
         self.assertContains(response, "Дата открытия")
         self.assertContains(response, "17.05.2024")
         self.assertContains(response, account.display_name)
+
+    def test_account_list_links_to_history(self):
+        response = self.client.get(reverse("finance_accounts:list"))
+
+        self.assertContains(
+            response,
+            reverse("finance_accounts:history", args=[self.account.pk]),
+        )
+        self.assertContains(response, "История")
+
+    def test_account_history_page_shows_opening_and_operations(self):
+        self.account.initial_balance = Decimal("500.00")
+        self.account.save(update_fields=["initial_balance"])
+        Transaction.objects.create(
+            user=self.user,
+            account=self.account,
+            category=self.category,
+            kind=Category.Kind.EXPENSE,
+            amount=Decimal("250.00"),
+            date=date(2026, 2, 1),
+            comment="Обед",
+        )
+
+        response = self.client.get(
+            reverse("finance_accounts:history", args=[self.account.pk])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "История баланса")
+        self.assertContains(response, "Начальный баланс")
+        self.assertContains(response, self.category.name)
+        self.assertContains(response, "Обед")
+        self.assertContains(response, "500,00")
+        self.assertContains(response, "250,00")
+
+    def test_account_history_is_private(self):
+        other = User.objects.create_user("history-owner", password="pass12345")
+        self.client.force_login(other)
+
+        response = self.client.get(
+            reverse("finance_accounts:history", args=[self.account.pk])
+        )
+
+        self.assertEqual(response.status_code, 404)
 
     def test_create_account_form_excludes_deposit_type(self):
         response = self.client.get(reverse("finance_accounts:create"))

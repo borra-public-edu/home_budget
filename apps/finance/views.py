@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 
 from .forms import AccountForm, BankForm, CategoryForm, TransactionForm, TransferForm
 from .models import Account, Bank, Category, Transaction, Transfer
-from .services import month_bounds
+from .services import account_balance_history, month_bounds
 
 
 def _get_account(request, pk) -> Account:
@@ -99,6 +99,19 @@ def account_update(request, pk):
         request,
         "finance/account_form.html",
         {"form": form, "title": "Изменить счёт", "object": account},
+    )
+
+
+@login_required
+def account_history(request, pk):
+    account = _get_account(request, pk)
+    return render(
+        request,
+        "finance/account_history.html",
+        {
+            "account": account,
+            "history": account_balance_history(account),
+        },
     )
 
 

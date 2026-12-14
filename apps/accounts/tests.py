@@ -85,6 +85,7 @@ class DataSmokeTests(TestCase):
             reverse("dashboard"),
             reverse("finance_accounts:list"),
             reverse("finance_accounts:update", args=[self.account.pk]),
+            reverse("finance_accounts:history", args=[self.account.pk]),
             reverse("finance_banks:list"),
             reverse("finance_categories:list"),
             reverse("finance_operations:list"),
