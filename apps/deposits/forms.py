@@ -101,6 +101,7 @@ class DepositCreateForm(BootstrapMixin, forms.Form):
             start_date=start_date,
             end_date=end_date,
             interest_rate=data["interest_rate"],
+            start_balance=data["amount"],
         )
         return deposit
 

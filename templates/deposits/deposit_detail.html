@@ -78,7 +78,7 @@
       <div class="card-header">История сроков</div>
       <div class="table-responsive">
         <table class="table table-sm mb-0">
-          <thead><tr><th>Начало</th><th>Окончание</th><th>Срок</th><th>Ставка</th><th class="text-end">Начислено</th><th>Примечание</th></tr></thead>
+          <thead><tr><th>Начало</th><th>Окончание</th><th>Срок</th><th>Ставка</th><th class="text-end">Баланс</th><th class="text-end">Начислено</th></tr></thead>
           <tbody>
           {% for item in terms %}
             <tr>
@@ -86,8 +86,8 @@
               <td>{{ item.end_date|date:"d.m.Y" }}</td>
               <td>{{ item.months }} мес.</td>
               <td>{{ item.interest_rate }}%</td>
+              <td class="text-end money">{{ item.start_balance|floatformat:2 }} ₽</td>
               <td class="text-end money">{{ item.accrued_interest|floatformat:2 }} ₽</td>
-              <td>{% if item.closed_early %}<span class="badge bg-warning text-dark">досрочно</span>{% endif %}</td>
             </tr>
           {% empty %}
             <tr><td colspan="6" class="text-muted">Истории нет.</td></tr>

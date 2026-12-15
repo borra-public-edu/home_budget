@@ -188,11 +188,13 @@ def prolong_deposit(
     rate = old_term.interest_rate if new_rate is None else new_rate
 
     accrued = accrue_interest(deposit, old_term)
+    start_balance = deposit.account.balance
 
     new_term = deposit.terms.create(
         start_date=new_start,
         end_date=new_end,
         interest_rate=rate,
+        start_balance=start_balance,
     )
     deposit.term_days = term_days
     deposit.save(update_fields=["term_days"])

@@ -475,6 +475,45 @@ class DepositViewTests(TestCase):
         )
         self.assertContains(response, "Доход по вкладу, ₽")
 
+    def test_detail_terms_history_has_balance_and_no_note(self):
+        deposit = self._create_deposit("Тест", date(2025, 1, 1))
+        term = deposit.current_term
+        term.start_balance = Decimal("1000.00")
+        term.save(update_fields=["start_balance"])
+
+        response = self.client.get(reverse("deposits:detail", args=[deposit.pk]))
+
+        content = response.content.decode()
+        self.assertContains(response, "<th class=\"text-end\">Баланс</th>", html=True)
+        self.assertContains(response, "1000,00")
+        self.assertNotContains(response, "Примечание")
+        self.assertNotContains(response, "досрочно</span>")
+
+    def test_term_start_balance_is_saved_on_create_and_prolong(self):
+        bank = Bank.objects.create(user=self.user, name="Сбер")
+        response = self.client.post(
+            reverse("deposits:create"),
+            {
+                "account_name": "Мой вклад",
+                "bank": bank.pk,
+                "account_number": "1234",
+                "amount": "50000.00",
+                "interest_rate": "10",
+                "start_date": "2025-01-01",
+                "end_date": "2026-01-01",
+            },
+        )
+        self.assertEqual(response.status_code, 302)
+        deposit = Deposit.objects.get(account__bank=bank)
+        self.assertEqual(deposit.current_term.start_balance, Decimal("50000.00"))
+
+        self.client.post(
+            reverse("deposits:prolong", args=[deposit.pk]), {"new_rate": "9"}
+        )
+        deposit.refresh_from_db()
+        new_term = deposit.current_term
+        self.assertEqual(new_term.start_balance, Decimal("55000.00"))
+
     def test_edited_income_survives_prolongation(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))
 

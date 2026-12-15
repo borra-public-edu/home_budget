@@ -109,6 +109,13 @@ class DepositTerm(models.Model):
     accrued_interest = models.DecimalField(
         "Начислено процентов", max_digits=12, decimal_places=2, default=Decimal("0")
     )
+    start_balance = models.DecimalField(
+        "Баланс на начало срока",
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+        help_text="Баланс счёта вклада на момент создания срока.",
+    )
     income_edited = models.BooleanField(
         "Доход задан вручную",
         default=False,
