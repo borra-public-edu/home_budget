@@ -3,7 +3,10 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h3 mb-0">Счета</h1>
-  <a class="btn btn-primary" href="{% url 'finance_accounts:create' %}">+ Счёт</a>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_banks:list' %}">Банки</a>
+    <a class="btn btn-primary" href="{% url 'finance_accounts:create' %}">+ Счёт</a>
+  </div>
 </div>
 
 <form class="row g-2 mb-3" method="get">

@@ -345,6 +345,21 @@ class FinanceViewTests(TestCase):
         )
         self.assertContains(response, "История")
 
+    def test_banks_link_moved_from_navbar_to_accounts_page(self):
+        nav_response = self.client.get(reverse("dashboard"))
+        nav_content = nav_response.content.decode()
+        banks_url = reverse("finance_banks:list")
+        self.assertNotIn(f'class="nav-link" href="{banks_url}"', nav_content)
+
+        accounts_response = self.client.get(reverse("finance_accounts:list"))
+        accounts_content = accounts_response.content.decode()
+        self.assertIn(f'href="{banks_url}"', accounts_content)
+        self.assertIn(">Банки</a>", accounts_content)
+        self.assertLess(
+            accounts_content.index(">Банки</a>"),
+            accounts_content.index(">+ Счёт</a>"),
+        )
+
     def test_account_history_page_shows_opening_and_operations(self):
         self.account.initial_balance = Decimal("500.00")
         self.account.save(update_fields=["initial_balance"])
