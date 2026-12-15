@@ -69,7 +69,7 @@ class FinanceModelTests(TestCase):
         self.assertEqual(self.cash.balance, Decimal("1350.00"))
         self.assertEqual(self.card.balance, Decimal("-50.00"))
 
-    def test_account_balance_history_starts_with_opening_balance(self):
+    def test_account_balance_history_ends_with_opening_balance(self):
         history = account_balance_history(self.cash)
 
         self.assertEqual(len(history), 1)
@@ -114,27 +114,28 @@ class FinanceModelTests(TestCase):
 
         self.assertEqual(
             [row["kind"] for row in history],
-            ["opening", "income", "expense", "transfer_in", "transfer_out"],
+            ["transfer_out", "transfer_in", "expense", "income", "opening"],
         )
         self.assertEqual(
             [row["balance"] for row in history],
             [
-                Decimal("1000.00"),
-                Decimal("1500.00"),
-                Decimal("1300.00"),
-                Decimal("1400.00"),
                 Decimal("1350.00"),
+                Decimal("1400.00"),
+                Decimal("1300.00"),
+                Decimal("1500.00"),
+                Decimal("1000.00"),
             ],
         )
-        self.assertEqual(history[1]["category"], "Зарплата")
+        self.assertEqual(history[0]["balance"], self.cash.balance)
+        self.assertEqual(history[3]["category"], "Зарплата")
         self.assertEqual(history[2]["category"], "Продукты")
         self.assertEqual(
-            history[3]["category"], "Перевод со счёта «Карта (1234)»"
+            history[1]["category"], "Перевод со счёта «Карта (1234)»"
         )
         self.assertEqual(
-            history[4]["category"], "Перевод на счёт «Карта (1234)»"
+            history[0]["category"], "Перевод на счёт «Карта (1234)»"
         )
-        self.assertEqual(history[-1]["balance"], self.cash.balance)
+        self.assertEqual(history[-1]["kind"], "opening")
 
     def test_account_names_can_repeat(self):
         first = Account.objects.create(
@@ -368,6 +369,8 @@ class FinanceViewTests(TestCase):
         self.assertContains(response, "Обед")
         self.assertContains(response, "500,00")
         self.assertContains(response, "250,00")
+        content = response.content.decode()
+        self.assertLess(content.index("Обед"), content.index("Начальный баланс"))
 
     def test_account_history_is_private(self):
         other = User.objects.create_user("history-owner", password="pass12345")

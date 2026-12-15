@@ -34,8 +34,9 @@ def total_balance(user) -> Decimal:
 def account_balance_history(account: Account) -> list[dict]:
     """История изменения баланса счёта.
 
-    Первая запись — открытие счёта с начальным балансом. Далее в хронологическом
-    порядке идут операции и переводы; в каждой строке указан баланс после изменения.
+    Записи возвращаются от новых к старым: последнее изменение баланса идёт
+    первым, запись об открытии счёта с начальным балансом — последней.
+    В каждой строке указан баланс после изменения.
     """
     initial = account.initial_balance or Decimal("0.00")
     opening = {
@@ -122,5 +123,5 @@ def account_balance_history(account: Account) -> list[dict]:
         event["balance"] = balance
         event.pop("_sort")
 
-    return [opening, *events]
+    return list(reversed([opening, *events]))
 
