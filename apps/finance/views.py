@@ -8,9 +8,27 @@ from django.core.paginator import Paginator
 from django.db.models import Count, ProtectedError
 from django.shortcuts import get_object_or_404, redirect, render
 
-from .forms import AccountForm, BankForm, CategoryForm, TransactionForm, TransferForm
+from .forms import (
+    AccountForm,
+    BankForm,
+    CategoryForm,
+    SavingsAccountForm,
+    SavingsPayoutForm,
+    SavingsRateForm,
+    TransactionForm,
+    TransferForm,
+)
 from .models import Account, Bank, Category, Transaction, Transfer
-from .services import account_balance_history, month_bounds
+from .services import (
+    account_balance_history,
+    calculate_savings_income,
+    current_rate,
+    month_bounds,
+    pay_savings_interest,
+    savings_current_period,
+    savings_next_payout,
+    set_savings_rate,
+)
 
 
 def _get_account(request, pk) -> Account:
@@ -131,6 +149,142 @@ def account_delete(request, pk):
         return redirect("finance_accounts:list")
     return render(
         request, "finance/confirm_delete.html", {"object": account, "kind": "счёт"}
+    )
+
+
+# --- Накопительный счёт --------------------------------------------------
+
+
+def _get_savings(request, pk):
+    return get_object_or_404(
+        Account.objects.select_related("bank", "savings"),
+        pk=pk,
+        user=request.user,
+        type=Account.Type.SAVINGS,
+    )
+
+
+@login_required
+def savings_create(request):
+    form = SavingsAccountForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        account = form.save()
+        messages.success(request, "Накопительный счёт создан.")
+        return redirect("finance_accounts:savings_detail", pk=account.pk)
+    return render(
+        request,
+        "finance/savings_form.html",
+        {"form": form, "title": "Новый накопительный счёт"},
+    )
+
+
+def _savings_context(request, account, payout_form=None, rate_form=None):
+    savings = account.savings
+    period = savings_current_period(savings)
+    calculated = None
+    if period:
+        calculated = calculate_savings_income(
+            savings, period["period_start"], period["period_end"]
+        )
+    if payout_form is None and period:
+        payout_form = SavingsPayoutForm(calculated=calculated)
+    if rate_form is None:
+        rate_form = SavingsRateForm(savings=savings)
+    initial_rate = (
+        savings.rates.order_by("effective_date", "id").values_list("rate", flat=True).first()
+    )
+    return {
+        "account": account,
+        "savings": savings,
+        "period": period,
+        "calculated": calculated,
+        "payout_form": payout_form,
+        "rate_form": rate_form,
+        "current_rate": current_rate(savings),
+        "initial_rate": initial_rate,
+        "next_payout": savings_next_payout(savings),
+        "rates": savings.rates.order_by("-effective_date", "-id"),
+        "payouts": savings.payouts.select_related("transaction").order_by(
+            "-period_end", "-id"
+        ),
+    }
+
+
+@login_required
+def savings_detail(request, pk):
+    account = _get_savings(request, pk)
+    return render(
+        request,
+        "finance/savings_detail.html",
+        _savings_context(request, account),
+    )
+
+
+@login_required
+def savings_rate_set(request, pk):
+    account = _get_savings(request, pk)
+    if request.method != "POST":
+        return redirect("finance_accounts:savings_detail", pk=account.pk)
+    form = SavingsRateForm(request.POST, savings=account.savings)
+    if form.is_valid():
+        try:
+            rate = set_savings_rate(
+                account.savings,
+                form.cleaned_data["rate"],
+                form.cleaned_data["effective_date"],
+            )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                f"Ставка {rate.rate}% установлена с {rate.effective_date:%d.%m.%Y}.",
+            )
+        return redirect("finance_accounts:savings_detail", pk=account.pk)
+    messages.error(request, "Ставка не сохранена: проверьте поля формы.")
+    return render(
+        request,
+        "finance/savings_detail.html",
+        _savings_context(request, account, rate_form=form),
+    )
+
+
+@login_required
+def savings_payout(request, pk):
+    account = _get_savings(request, pk)
+    savings = account.savings
+    period = savings_current_period(savings)
+    if period is None:
+        messages.error(request, "Расчётная дата выплаты ещё не наступила.")
+        return redirect("finance_accounts:savings_detail", pk=account.pk)
+    calculated = calculate_savings_income(
+        savings, period["period_start"], period["period_end"]
+    )
+    if request.method != "POST":
+        return render(
+            request,
+            "finance/savings_detail.html",
+            _savings_context(request, account),
+        )
+    form = SavingsPayoutForm(request.POST, calculated=calculated)
+    if form.is_valid():
+        try:
+            payout = pay_savings_interest(savings, form.cleaned_data["amount"])
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        else:
+            messages.success(
+                request,
+                f"Проценты начислены: {payout.amount:.2f} ₽ "
+                f"за период {payout.period_start:%d.%m.%Y} — "
+                f"{payout.period_end:%d.%m.%Y}.",
+            )
+        return redirect("finance_accounts:savings_detail", pk=account.pk)
+    messages.error(request, "Выплата не выполнена: проверьте сумму дохода.")
+    return render(
+        request,
+        "finance/savings_detail.html",
+        _savings_context(request, account, payout_form=form),
     )
 
 

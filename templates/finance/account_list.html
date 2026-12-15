@@ -5,6 +5,7 @@
   <h1 class="h3 mb-0">Счета</h1>
   <div class="d-flex gap-2">
     <a class="btn btn-outline-secondary" href="{% url 'finance_banks:list' %}">Банки</a>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:savings_create' %}">+ Накопительный счёт</a>
     <a class="btn btn-primary" href="{% url 'finance_accounts:create' %}">+ Счёт</a>
   </div>
 </div>
@@ -57,6 +58,9 @@
           <td class="text-end money fw-semibold">{{ account.balance|floatformat:2 }} ₽</td>
           <td>{% if account.is_active %}<span class="badge bg-success">активен</span>{% else %}<span class="badge bg-secondary">закрыт</span>{% endif %}</td>
           <td class="text-end">
+            {% if account.type == 'savings' %}
+              <a class="btn btn-sm btn-outline-success" href="{% url 'finance_accounts:savings_detail' account.pk %}">Открыть</a>
+            {% endif %}
             <a class="btn btn-sm btn-outline-primary" href="{% url 'finance_accounts:history' account.pk %}">История</a>
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'finance_accounts:update' account.pk %}">Изменить</a>
             <a class="btn btn-sm btn-outline-danger" href="{% url 'finance_accounts:delete' account.pk %}">Удалить</a>

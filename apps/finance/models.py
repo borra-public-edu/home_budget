@@ -42,6 +42,7 @@ class Account(models.Model):
         CARD = "card", "Карта"
         DEPOSIT = "deposit", "Вклад"
         BANK_ACCOUNT = "bank_account", "Банковский счёт"
+        SAVINGS = "savings", "Накопительный счёт"
         OTHER = "other", "Другое"
 
     user = models.ForeignKey(
@@ -61,7 +62,7 @@ class Account(models.Model):
         blank=True,
         related_name="accounts",
         verbose_name="Банк",
-        help_text="Для типов «Карта», «Вклад» и «Банковский счёт».",
+        help_text="Для типов «Карта», «Вклад», «Банковский счёт» и «Накопительный счёт».",
     )
     number = models.CharField(
         "Номер / последние 4 цифры",
@@ -69,7 +70,7 @@ class Account(models.Model):
         blank=True,
         default="",
         validators=[RegexValidator(r"^\d{4}$", "Введите ровно 4 цифры.")],
-        help_text="4 цифры. Для типов «Карта», «Вклад» и «Банковский счёт».",
+        help_text="4 цифры. Для типов «Карта», «Вклад», «Банковский счёт» и «Накопительный счёт».",
     )
     opened_at = models.DateField(
         "Дата открытия",
@@ -110,6 +111,7 @@ class Account(models.Model):
             self.Type.CARD,
             self.Type.DEPOSIT,
             self.Type.BANK_ACCOUNT,
+            self.Type.SAVINGS,
         }
         if requires_bank and not self.bank_id:
             errors["bank"] = "Выберите банк для этого типа счёта."
@@ -272,3 +274,120 @@ class Transfer(models.Model):
                     errors[field] = "Счёт принадлежит другому пользователю."
         if errors:
             raise ValidationError(errors)
+
+
+class SavingsAccount(models.Model):
+    """Параметры накопительного счёта: тип начисления и расчётный день."""
+
+    class PayoutDay(models.TextChoices):
+        OPENING = "opening", "В дату открытия счёта"
+        MONTH_END = "month_end", "Последний день месяца"
+
+    class InterestMethod(models.TextChoices):
+        DAILY = "daily", "На ежедневный остаток"
+        MIN_MONTHLY = "min_monthly", "На минимальный остаток за месяц"
+
+    account = models.OneToOneField(
+        Account,
+        on_delete=models.PROTECT,
+        related_name="savings",
+        verbose_name="Счёт",
+    )
+    payout_day = models.CharField(
+        "Расчётный день",
+        max_length=20,
+        choices=PayoutDay.choices,
+        default=PayoutDay.OPENING,
+    )
+    interest_method = models.CharField(
+        "Тип начисления процентов",
+        max_length=20,
+        choices=InterestMethod.choices,
+        default=InterestMethod.DAILY,
+    )
+    created_at = models.DateTimeField("Создан", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Накопительный счёт"
+        verbose_name_plural = "Накопительные счета"
+
+    def __str__(self) -> str:
+        return f"Накопительный счёт: {self.account.display_name}"
+
+
+class SavingsRate(models.Model):
+    """История процентных ставок накопительного счёта."""
+
+    savings_account = models.ForeignKey(
+        SavingsAccount,
+        on_delete=models.CASCADE,
+        related_name="rates",
+        verbose_name="Накопительный счёт",
+    )
+    rate = models.DecimalField(
+        "Ставка, % годовых",
+        max_digits=6,
+        decimal_places=3,
+        default=Decimal("0"),
+    )
+    effective_date = models.DateField("Действует с")
+    created_at = models.DateTimeField("Создана", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Ставка накопительного счёта"
+        verbose_name_plural = "Ставки накопительных счетов"
+        ordering = ["-effective_date", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["savings_account", "effective_date"],
+                name="unique_savings_rate_date",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.rate}% с {self.effective_date:%d.%m.%Y}"
+
+
+class SavingsPayout(models.Model):
+    """История выплат процентов по накопительному счёту."""
+
+    savings_account = models.ForeignKey(
+        SavingsAccount,
+        on_delete=models.CASCADE,
+        related_name="payouts",
+        verbose_name="Накопительный счёт",
+    )
+    period_start = models.DateField("Начало периода")
+    period_end = models.DateField("Дата выплаты")
+    calculated_amount = models.DecimalField(
+        "Расчётная сумма",
+        max_digits=12,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+    amount = models.DecimalField(
+        "Начислено", max_digits=12, decimal_places=2, default=Decimal("0.00")
+    )
+    transaction = models.OneToOneField(
+        Transaction,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="savings_payout",
+        verbose_name="Операция дохода",
+    )
+    created_at = models.DateTimeField("Создана", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Выплата процентов"
+        verbose_name_plural = "Выплаты процентов"
+        ordering = ["-period_end", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["savings_account", "period_end"],
+                name="unique_savings_payout_period",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.period_start:%d.%m.%Y} — {self.period_end:%d.%m.%Y}: {self.amount}"

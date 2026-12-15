@@ -10,4 +10,20 @@ urlpatterns = [
     path("<int:pk>/edit/", views.account_update, name="update"),
     path("<int:pk>/history/", views.account_history, name="history"),
     path("<int:pk>/delete/", views.account_delete, name="delete"),
+    path("savings/new/", views.savings_create, name="savings_create"),
+    path(
+        "savings/<int:pk>/",
+        views.savings_detail,
+        name="savings_detail",
+    ),
+    path(
+        "savings/<int:pk>/rate/",
+        views.savings_rate_set,
+        name="savings_rate",
+    ),
+    path(
+        "savings/<int:pk>/payout/",
+        views.savings_payout,
+        name="savings_payout",
+    ),
 ]

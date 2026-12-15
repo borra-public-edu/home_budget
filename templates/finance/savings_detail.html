@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+{% block title %}Накопительный счёт — {{ account.display_name }}{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <div>
+    <h1 class="h3 mb-0">{{ account.display_name }}</h1>
+    <div class="text-muted">
+      Накопительный счёт · {{ account.get_type_display }}
+      {% if account.bank %} · {{ account.bank }}{% endif %}
+    </div>
+  </div>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:list' %}">К счетам</a>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:history' account.pk %}">История</a>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_accounts:update' account.pk %}">Изменить счёт</a>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-5">
+    <div class="card mb-4">
+      <div class="card-header">О счёте</div>
+      <ul class="list-group list-group-flush">
+        <li class="list-group-item d-flex justify-content-between"><span>Баланс</span><strong class="money">{{ account.balance|floatformat:2 }} ₽</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Дата открытия</span><strong>{{ account.opened_at|date:"d.m.Y" }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Начальная ставка</span><strong>{{ initial_rate }}%</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Текущая ставка</span><strong>{{ current_rate }}%</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Тип начисления</span><strong>{{ savings.get_interest_method_display }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Расчётный день</span><strong>{{ savings.get_payout_day_display }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Следующая выплата</span><strong>{{ next_payout|date:"d.m.Y" }}</strong></li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <div class="card-header">Изменить процентную ставку</div>
+      <div class="card-body">
+        <form method="post" action="{% url 'finance_accounts:savings_rate' account.pk %}">
+          {% csrf_token %}
+          {% include "includes/form.html" with form=rate_form %}
+          <button class="btn btn-primary btn-sm" type="submit">Сохранить ставку</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="card mb-4">
+      <div class="card-header">Выплата процентов</div>
+      <div class="card-body">
+        {% if period %}
+          <p class="mb-2">
+            Период: <strong>{{ period.period_start|date:"d.m.Y" }} — {{ period.period_end|date:"d.m.Y" }}</strong>
+          </p>
+          <p class="text-muted small mb-3">
+            Расчётная сумма дохода: <strong>{{ calculated|floatformat:2 }} ₽</strong>.
+            Можно подтвердить её или указать свою сумму.
+          </p>
+          <form method="post" action="{% url 'finance_accounts:savings_payout' account.pk %}">
+            {% csrf_token %}
+            {% include "includes/form.html" with form=payout_form %}
+            <button class="btn btn-success" type="submit">Выплатить проценты</button>
+          </form>
+        {% else %}
+          <p class="text-muted mb-0">
+            Расчётная дата выплаты ещё не наступила. Следующая выплата: {{ next_payout|date:"d.m.Y" }}.
+          </p>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header">История ставок</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Действует с</th><th class="text-end">Ставка</th></tr></thead>
+          <tbody>
+          {% for rate in rates %}
+            <tr>
+              <td>{{ rate.effective_date|date:"d.m.Y" }}</td>
+              <td class="text-end">{{ rate.rate }}%</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="2" class="text-muted">Ставок нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">История выплат</div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Период</th><th class="text-end">Расчёт</th><th class="text-end">Начислено</th></tr></thead>
+          <tbody>
+          {% for payout in payouts %}
+            <tr>
+              <td>{{ payout.period_start|date:"d.m.Y" }} — {{ payout.period_end|date:"d.m.Y" }}</td>
+              <td class="text-end money">{{ payout.calculated_amount|floatformat:2 }} ₽</td>
+              <td class="text-end money">{{ payout.amount|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted">Выплат пока нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

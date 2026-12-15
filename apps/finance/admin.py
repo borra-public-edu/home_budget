@@ -1,6 +1,15 @@
 from django.contrib import admin
 
-from .models import Account, Bank, Category, Transaction, Transfer
+from .models import (
+    Account,
+    Bank,
+    Category,
+    SavingsAccount,
+    SavingsPayout,
+    SavingsRate,
+    Transaction,
+    Transfer,
+)
 
 
 @admin.register(Bank)
@@ -43,3 +52,26 @@ class TransactionAdmin(admin.ModelAdmin):
 class TransferAdmin(admin.ModelAdmin):
     list_display = ("date", "user", "from_account", "to_account", "amount")
     list_filter = ("date",)
+
+
+@admin.register(SavingsAccount)
+class SavingsAccountAdmin(admin.ModelAdmin):
+    list_display = ("account", "payout_day", "interest_method")
+    list_filter = ("payout_day", "interest_method")
+
+
+@admin.register(SavingsRate)
+class SavingsRateAdmin(admin.ModelAdmin):
+    list_display = ("savings_account", "rate", "effective_date")
+    list_filter = ("effective_date",)
+
+
+@admin.register(SavingsPayout)
+class SavingsPayoutAdmin(admin.ModelAdmin):
+    list_display = (
+        "savings_account",
+        "period_start",
+        "period_end",
+        "calculated_amount",
+        "amount",
+    )

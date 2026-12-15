@@ -1,11 +1,19 @@
 """Формы финансов: счета, категории, операции, переводы."""
 from datetime import date
+from decimal import Decimal
 
 from django import forms
 
 from apps.accounts.forms import BootstrapMixin
 
-from .models import Account, Bank, Category, Transaction, Transfer
+from .models import (
+    Account,
+    Bank,
+    Category,
+    SavingsAccount,
+    Transaction,
+    Transfer,
+)
 
 
 class AccountForm(BootstrapMixin, forms.ModelForm):
@@ -32,11 +40,15 @@ class AccountForm(BootstrapMixin, forms.ModelForm):
         self.user = user
         self.fields["bank"].queryset = Bank.objects.filter(user=user)
         self.fields["opened_at"].input_formats = ["%Y-%m-%d"]
-        if not self.instance.pk or self.instance.type != Account.Type.DEPOSIT:
+        if not self.instance.pk or self.instance.type not in {
+            Account.Type.DEPOSIT,
+            Account.Type.SAVINGS,
+        }:
             self.fields["type"].choices = [
                 choice
                 for choice in Account.Type.choices
-                if choice[0] != Account.Type.DEPOSIT
+                if choice[0]
+                not in {Account.Type.DEPOSIT, Account.Type.SAVINGS}
             ]
         self._apply_bootstrap()
 
@@ -52,10 +64,18 @@ class AccountForm(BootstrapMixin, forms.ModelForm):
                 "type",
                 "Вклад создаётся только через форму создания вклада.",
             )
+        if account_type == Account.Type.SAVINGS and not (
+            self.instance.pk and self.instance.type == Account.Type.SAVINGS
+        ):
+            self.add_error(
+                "type",
+                "Накопительный счёт создаётся только через отдельную форму.",
+            )
         requires_bank = account_type in {
             Account.Type.CARD,
             Account.Type.DEPOSIT,
             Account.Type.BANK_ACCOUNT,
+            Account.Type.SAVINGS,
         }
         if requires_bank and not bank:
             self.add_error("bank", "Выберите банк для этого типа счёта.")
@@ -222,3 +242,130 @@ class TransferForm(BootstrapMixin, forms.ModelForm):
             instance.full_clean()
             instance.save()
         return instance
+
+
+class SavingsAccountForm(BootstrapMixin, forms.Form):
+    """Создаёт счёт типа «Накопительный счёт» с начальной ставкой."""
+
+    opened_at = forms.DateField(
+        label="Дата открытия счёта",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+        initial=date.today,
+    )
+    name = forms.CharField(label="Название счёта", max_length=100)
+    bank = forms.ModelChoiceField(
+        label="Банк",
+        queryset=Bank.objects.none(),
+    )
+    number = forms.CharField(
+        label="Номер / последние 4 цифры",
+        max_length=4,
+        help_text="4 цифры номера счёта или карты.",
+    )
+    initial_balance = forms.DecimalField(
+        label="Начальный баланс, ₽",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0"),
+    )
+    rate = forms.DecimalField(
+        label="Начальная ставка, % годовых",
+        max_digits=6,
+        decimal_places=3,
+        min_value=Decimal("0"),
+    )
+    interest_method = forms.ChoiceField(
+        label="Тип начисления процентов",
+        choices=SavingsAccount.InterestMethod.choices,
+    )
+    payout_day = forms.ChoiceField(
+        label="Расчётный день",
+        choices=SavingsAccount.PayoutDay.choices,
+    )
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.fields["bank"].queryset = Bank.objects.filter(user=user)
+        self._apply_bootstrap()
+
+    def clean_number(self):
+        number = self.cleaned_data["number"].strip()
+        if len(number) != 4 or not number.isdigit():
+            raise forms.ValidationError("Номер должен состоять ровно из 4 цифр.")
+        return number
+
+    def save(self) -> Account:
+        data = self.cleaned_data
+        account = Account(
+            user=self.user,
+            name=data["name"],
+            type=Account.Type.SAVINGS,
+            bank=data["bank"],
+            number=data["number"],
+            opened_at=data["opened_at"],
+            initial_balance=data["initial_balance"],
+        )
+        account.full_clean()
+        account.save()
+        savings = SavingsAccount.objects.create(
+            account=account,
+            payout_day=data["payout_day"],
+            interest_method=data["interest_method"],
+        )
+        savings.rates.create(
+            rate=data["rate"],
+            effective_date=data["opened_at"],
+        )
+        return account
+
+
+class SavingsRateForm(BootstrapMixin, forms.Form):
+    rate = forms.DecimalField(
+        label="Новая ставка, % годовых",
+        max_digits=6,
+        decimal_places=3,
+        min_value=Decimal("0"),
+    )
+    effective_date = forms.DateField(
+        label="Действует с",
+        widget=forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
+        input_formats=["%Y-%m-%d"],
+        initial=date.today,
+    )
+
+    def __init__(self, *args, savings, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.savings = savings
+        self.fields["effective_date"].widget.attrs["min"] = (
+            savings.account.opened_at.isoformat()
+        )
+        if not self.is_bound:
+            latest = savings.rates.order_by("-effective_date").first()
+            if latest:
+                self.fields["rate"].initial = latest.rate
+        self._apply_bootstrap()
+
+    def clean_effective_date(self):
+        value = self.cleaned_data["effective_date"]
+        if value < self.savings.account.opened_at:
+            raise forms.ValidationError(
+                "Дата начала действия ставки не может быть раньше открытия счёта."
+            )
+        return value
+
+
+class SavingsPayoutForm(BootstrapMixin, forms.Form):
+    amount = forms.DecimalField(
+        label="Сумма дохода, ₽",
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0"),
+    )
+
+    def __init__(self, *args, calculated, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not self.is_bound:
+            self.fields["amount"].initial = calculated
+        self._apply_bootstrap()
