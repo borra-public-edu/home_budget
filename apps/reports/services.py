@@ -46,11 +46,23 @@ def report_data(user, start: date, end: date) -> dict:
         for month, values in sorted(monthly.items())
     ]
 
+    by_subcategory = list(
+        qs.filter(subcategory__isnull=False)
+        .values("kind", "category__name", "subcategory__name")
+        .annotate(total=Sum("amount"))
+        .order_by("kind", "category__name", "-total")
+    )
     expense_categories = [
         row for row in by_category if row["kind"] == Category.Kind.EXPENSE
     ]
     income_categories = [
         row for row in by_category if row["kind"] == Category.Kind.INCOME
+    ]
+    expense_subcategories = [
+        row for row in by_subcategory if row["kind"] == Category.Kind.EXPENSE
+    ]
+    income_subcategories = [
+        row for row in by_subcategory if row["kind"] == Category.Kind.INCOME
     ]
 
     return {
@@ -62,6 +74,8 @@ def report_data(user, start: date, end: date) -> dict:
         "by_category": by_category,
         "expense_categories": expense_categories,
         "income_categories": income_categories,
+        "expense_subcategories": expense_subcategories,
+        "income_subcategories": income_subcategories,
         "monthly": monthly_rows,
         "chart": {
             "labels": [row["month"].strftime("%m.%Y") for row in monthly_rows],

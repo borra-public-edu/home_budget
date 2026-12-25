@@ -97,6 +97,53 @@
   </div>
 </div>
 
+<div class="row g-4 mt-0">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Подкатегории расходов</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>Тип</th><th>Категория</th><th>Подкатегория</th><th class="text-end">Сумма</th></tr></thead>
+          <tbody>
+          {% for row in data.expense_subcategories %}
+            <tr>
+              <td><span class="badge bg-danger">расход</span></td>
+              <td>{{ row.category__name }}</td>
+              <td>{{ row.subcategory__name }}</td>
+              <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted p-3">Подкатегорий расходов за период нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Подкатегории доходов</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>Тип</th><th>Категория</th><th>Подкатегория</th><th class="text-end">Сумма</th></tr></thead>
+          <tbody>
+          {% for row in data.income_subcategories %}
+            <tr>
+              <td><span class="badge bg-success">доход</span></td>
+              <td>{{ row.category__name }}</td>
+              <td>{{ row.subcategory__name }}</td>
+              <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted p-3">Подкатегорий доходов за период нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
 {{ data.chart|json_script:"monthly-data" }}
 {{ data.category_chart|json_script:"category-data" }}
 {% endblock %}
