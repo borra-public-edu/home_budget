@@ -44,7 +44,7 @@
   <div class="table-responsive">
     <table class="table mb-0 align-middle">
       <thead>
-        <tr><th>Название</th><th>Тип</th><th>Банк</th><th>Дата открытия</th><th>Комментарий</th><th class="text-end">Начальный</th><th class="text-end">Баланс</th><th>Статус</th><th></th></tr>
+        <tr><th>Название</th><th>Тип</th><th>Банк</th><th>Дата открытия</th><th>Комментарий</th><th class="text-end">Баланс</th><th>Статус</th><th></th></tr>
       </thead>
       <tbody>
       {% for account in accounts %}
@@ -54,8 +54,7 @@
           <td>{{ account.bank|default:"—" }}</td>
           <td>{{ account.opened_at|date:"d.m.Y" }}</td>
           <td class="small text-muted comment-cell text-wrap-anywhere">{{ account.comment|default:"—" }}</td>
-          <td class="text-end money">{{ account.initial_balance|floatformat:2 }} ₽</td>
-          <td class="text-end money fw-semibold">{{ account.balance|floatformat:2 }} ₽</td>
+          <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
           <td>{% if account.is_active %}<span class="badge bg-success">активен</span>{% else %}<span class="badge bg-secondary">закрыт</span>{% endif %}</td>
           <td class="text-end">
             <a class="btn btn-sm btn-outline-primary" href="{% url 'finance_accounts:history' account.pk %}">История</a>
@@ -64,11 +63,11 @@
           </td>
         </tr>
       {% empty %}
-        <tr><td colspan="9" class="text-muted p-3">Счетов по выбранным условиям нет.</td></tr>
+        <tr><td colspan="8" class="text-muted p-3">Счетов по выбранным условиям нет.</td></tr>
       {% endfor %}
       </tbody>
       <tfoot>
-        <tr class="table-light"><th colspan="6">Итого</th><th class="text-end money">{{ total|floatformat:2 }} ₽</th><th colspan="2"></th></tr>
+        <tr class="table-light"><th colspan="5">Итого</th><th class="text-end money">{{ total|floatformat:2 }} ₽</th><th colspan="2"></th></tr>
       </tfoot>
     </table>
   </div>

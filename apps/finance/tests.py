@@ -426,6 +426,32 @@ class FinanceViewTests(TestCase):
 
         self.assertEqual(list(form.fields)[-1], "comment")
 
+    def test_account_list_defaults_to_active_and_hides_initial_balance(self):
+        Account.objects.create(
+            user=self.user,
+            name="Закрытый счёт",
+            type=Account.Type.CASH,
+            initial_balance=Decimal("123.45"),
+            is_active=False,
+        )
+        response = self.client.get(reverse("finance_accounts:list"))
+        content = response.content.decode()
+        self.assertContains(response, "<td>Карта</td>", html=False)
+        self.assertNotContains(response, "Закрытый счёт")
+        self.assertNotContains(response, "<th>Начальный</th>")
+        self.assertNotContains(response, "fw-semibold")
+        self.assertIn('<option value="active" selected>', content)
+
+        all_response = self.client.get(
+            reverse("finance_accounts:list"), {"status": ""}
+        )
+        self.assertContains(all_response, "Закрытый счёт")
+        closed_response = self.client.get(
+            reverse("finance_accounts:list"), {"status": "closed"}
+        )
+        self.assertContains(closed_response, "Закрытый счёт")
+        self.assertNotContains(closed_response, "<td>Карта</td>", html=False)
+
     def test_account_list_filters_by_type_bank_and_status(self):
         Account.objects.create(
             user=self.user,

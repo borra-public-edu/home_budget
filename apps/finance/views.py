@@ -66,7 +66,7 @@ def account_list(request):
     else:
         bank_id = ""
 
-    status = request.GET.get("status", "")
+    status = request.GET.get("status", "active")
     if status == "active":
         accounts = accounts.filter(is_active=True)
     elif status == "closed":
