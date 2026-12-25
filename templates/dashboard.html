@@ -114,6 +114,29 @@
       </ul>
     </div>
 
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
+        <span>Ближайшие накопительные счета</span>
+        <a href="{% url 'finance_accounts:savings_list' %}">Все накопительные счета</a>
+      </div>
+      <ul class="list-group list-group-flush">
+        {% for account in savings_accounts %}
+          <li class="list-group-item d-flex justify-content-between align-items-center">
+            <div>
+              <a href="{% url 'finance_accounts:savings_detail' account.pk %}">{{ account.display_name }}</a>
+              <div class="small text-muted">{{ account.bank|default:"—" }}</div>
+            </div>
+            <div class="text-end">
+              <div class="money">{{ account.balance|floatformat:2 }} ₽</div>
+              <div class="small text-muted">выплата {{ account.next_payout|date:"d.m.Y" }}</div>
+            </div>
+          </li>
+        {% empty %}
+          <li class="list-group-item text-muted">Активных накопительных счетов нет.</li>
+        {% endfor %}
+      </ul>
+    </div>
+
     <div class="card">
       <div class="card-header d-flex justify-content-between">
         <span>Бюджеты на месяц</span>

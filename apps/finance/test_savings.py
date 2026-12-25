@@ -355,6 +355,60 @@ class SavingsAccountTests(TestCase):
         self.assertContains(accounts, long_comment)
         self.assertContains(accounts, "comment-cell text-wrap-anywhere")
 
+    def test_dashboard_shows_savings_block_sorted_by_next_payout(self):
+        earlier = Account.objects.create(
+            user=self.user,
+            name="Накопительный ближайший",
+            type=Account.Type.SAVINGS,
+            bank=self.bank,
+            number="5555",
+            opened_at=date(2025, 12, 20),
+            initial_balance=Decimal("100.00"),
+        )
+        SavingsAccount.objects.create(
+            account=earlier,
+            payout_day=SavingsAccount.PayoutDay.OPENING,
+            interest_method=SavingsAccount.InterestMethod.DAILY,
+        ).rates.create(rate=Decimal("10"), effective_date=date(2025, 12, 20))
+        closed = Account.objects.create(
+            user=self.user,
+            name="Накопительный закрытый",
+            type=Account.Type.SAVINGS,
+            bank=self.bank,
+            number="6666",
+            opened_at=date(2025, 12, 1),
+            is_active=False,
+        )
+        SavingsAccount.objects.create(
+            account=closed,
+            payout_day=SavingsAccount.PayoutDay.OPENING,
+            interest_method=SavingsAccount.InterestMethod.DAILY,
+        ).rates.create(rate=Decimal("10"), effective_date=date(2025, 12, 1))
+
+        response = self.client.get(reverse("dashboard"))
+        content = response.content.decode()
+        self.assertContains(response, "Ближайшие накопительные счета")
+        self.assertContains(response, "Накопительный ближайший")
+        self.assertNotContains(response, "Накопительный закрытый")
+        self.assertLess(
+            content.index("Ближайшие вклады"),
+            content.index("Ближайшие накопительные счета"),
+        )
+        self.assertLess(
+            content.index("Ближайшие накопительные счета"),
+            content.index("Бюджеты на месяц"),
+        )
+        self.assertEqual(
+            [account.display_name for account in response.context["savings_accounts"]],
+            ["Копилка (1234)", "Накопительный ближайший (5555)"],
+        )
+        self.assertIn("выплата 20.01.2026", content)
+        self.assertIn(
+            reverse("finance_accounts:savings_detail", args=[earlier.pk]),
+            content,
+        )
+        self.assertIn(reverse("finance_accounts:savings_list"), content)
+
     def test_savings_pages_are_private(self):
         other = User.objects.create_user("other-sav", password="pass12345")
         self.client.force_login(other)
