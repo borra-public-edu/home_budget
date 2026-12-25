@@ -16,6 +16,7 @@ from .services import (
     close_deposit,
     default_early_income,
     deposit_analytics,
+    deposit_closure_charts,
     interest_amount,
     prolong_deposit,
     set_accrued_interest,
@@ -416,6 +417,98 @@ class DepositServiceTests(TestCase):
             next_year["interest"][2], float(expected_interest), places=2
         )
         self.assertEqual(sum(current["total"]), float(expected_closed_total + Decimal("2050.00")))
+
+    def test_analytics_closure_charts_include_previous_term_interest(self):
+        end1 = date.today() - timedelta(days=30)
+        end2 = date.today() - timedelta(days=1)
+        account = Account.objects.create(
+            user=self.user,
+            name="Пролонгированный",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="4444",
+            initial_balance=Decimal("1000.00"),
+        )
+        deposit = Deposit.objects.create(
+            user=self.user, account=account, term_days=365
+        )
+        DepositTerm.objects.create(
+            deposit=deposit,
+            start_date=end1 - timedelta(days=365),
+            end_date=end1,
+            interest_rate=Decimal("10"),
+            start_balance=Decimal("1000.00"),
+        )
+        prolong_deposit(
+            deposit, new_rate=Decimal("5"), new_end_date=end2
+        )
+        deposit.refresh_from_db()
+        first_interest = deposit.terms.order_by("start_date").first().accrued_interest
+        close_deposit(deposit, target_account=self.target)
+        deposit.refresh_from_db()
+        second_interest = deposit.current_term.accrued_interest
+        self.assertGreater(first_interest, 0)
+        self.assertGreater(second_interest, 0)
+
+        chart = deposit_closure_charts(self.user, today=end2)[0]
+        month = end2.month - 1
+        expected_total = (
+            Decimal("1000.00") + first_interest + second_interest
+        )
+        self.assertAlmostEqual(
+            chart["total"][month], float(expected_total), places=2
+        )
+        self.assertAlmostEqual(
+            chart["interest"][month],
+            float(first_interest + second_interest),
+            places=2,
+        )
+
+    def test_analytics_closure_charts_include_previous_interest_for_active(
+        self,
+    ):
+        end1 = date.today() - timedelta(days=30)
+        end2 = date.today() + timedelta(days=20)
+        account = Account.objects.create(
+            user=self.user,
+            name="Активный пролонгированный",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="5555",
+            initial_balance=Decimal("1000.00"),
+        )
+        deposit = Deposit.objects.create(
+            user=self.user, account=account, term_days=365
+        )
+        DepositTerm.objects.create(
+            deposit=deposit,
+            start_date=end1 - timedelta(days=365),
+            end_date=end1,
+            interest_rate=Decimal("10"),
+            start_balance=Decimal("1000.00"),
+        )
+        prolong_deposit(
+            deposit, new_rate=Decimal("5"), new_end_date=end2
+        )
+        deposit.refresh_from_db()
+        first_interest = deposit.terms.order_by("start_date").first().accrued_interest
+        term = deposit.current_term
+        expected_current = interest_amount(
+            account.balance, term.interest_rate, term.days
+        )
+
+        chart = deposit_closure_charts(self.user, today=end2)[0]
+        month = end2.month - 1
+        self.assertAlmostEqual(
+            chart["total"][month],
+            float(account.balance + expected_current),
+            places=2,
+        )
+        self.assertAlmostEqual(
+            chart["interest"][month],
+            float(first_interest + expected_current),
+            places=2,
+        )
 
     def test_analytics_totals(self):
         second_bank = Bank.objects.create(user=self.user, name="Другой банк")

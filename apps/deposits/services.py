@@ -300,12 +300,29 @@ MONTH_LABELS = [
 ]
 
 
+def _terms_interest(deposit: Deposit, exclude_term_id=None) -> Decimal:
+    """Сумма начисленных процентов по всем срокам вклада (кроме указанного)."""
+    return sum(
+        (
+            term.accrued_interest
+            for term in deposit.terms.all()
+            if exclude_term_id is None or term.pk != exclude_term_id
+        ),
+        Decimal("0.00"),
+    )
+
+
 def _actual_closure_amounts(deposit: Deposit) -> tuple[Decimal, Decimal]:
     """Фактические сумма возврата и проценты закрытого вклада."""
     term = deposit.current_term
-    interest = (term.accrued_interest if term else Decimal("0.00")).quantize(
+    # Для пролонгированных вкладов предыдущие проценты уже капитализированы
+    # в теле вклада, поэтому в строке «Проценты» учитываем все сроки.
+    interest = _terms_interest(deposit).quantize(
         MONEY, rounding=ROUND_HALF_UP
     )
+    current_interest = (
+        term.accrued_interest if term else Decimal("0.00")
+    ).quantize(MONEY, rounding=ROUND_HALF_UP)
     transfer = None
     if deposit.closed_at:
         transfers = Transfer.objects.filter(
@@ -328,7 +345,7 @@ def _actual_closure_amounts(deposit: Deposit) -> tuple[Decimal, Decimal]:
             if term and term.start_balance > 0
             else deposit.account.initial_balance
         )
-        total = (start_balance or Decimal("0.00")) + interest
+        total = (start_balance or Decimal("0.00")) + current_interest
     return total.quantize(MONEY, rounding=ROUND_HALF_UP), interest
 
 
@@ -365,10 +382,16 @@ def deposit_closure_charts(user, today: date | None = None) -> list[dict]:
             if event_date.year not in buckets:
                 continue
             balance = deposit.account.balance
-            interest = interest_amount(
+            previous_interest = _terms_interest(
+                deposit, exclude_term_id=term.pk
+            )
+            current_expected = interest_amount(
                 balance, term.interest_rate, term.days
             )
-            total = (balance + interest).quantize(
+            interest = (previous_interest + current_expected).quantize(
+                MONEY, rounding=ROUND_HALF_UP
+            )
+            total = (balance + current_expected).quantize(
                 MONEY, rounding=ROUND_HALF_UP
             )
         else:
