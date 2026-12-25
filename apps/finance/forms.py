@@ -283,6 +283,12 @@ class SavingsAccountForm(BootstrapMixin, forms.Form):
         label="Расчётный день",
         choices=SavingsAccount.PayoutDay.choices,
     )
+    comment = forms.CharField(
+        label="Комментарий",
+        max_length=128,
+        required=False,
+        help_text="До 128 символов.",
+    )
 
     def __init__(self, user, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -306,6 +312,7 @@ class SavingsAccountForm(BootstrapMixin, forms.Form):
             number=data["number"],
             opened_at=data["opened_at"],
             initial_balance=data["initial_balance"],
+            comment=data["comment"],
         )
         account.full_clean()
         account.save()

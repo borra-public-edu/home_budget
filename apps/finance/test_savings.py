@@ -90,6 +90,7 @@ class SavingsAccountTests(TestCase):
                 "rate": "12.5",
                 "interest_method": "min_monthly",
                 "payout_day": "month_end",
+                "comment": "Для отпуска",
             },
         )
         account = Account.objects.get(name="Накопительный")
@@ -101,6 +102,7 @@ class SavingsAccountTests(TestCase):
         self.assertEqual(account.savings.interest_method, "min_monthly")
         self.assertEqual(account.savings.payout_day, "month_end")
         self.assertEqual(account.savings.rates.get().rate, Decimal("12.500"))
+        self.assertEqual(account.comment, "Для отпуска")
 
     def test_create_savings_form_has_expected_fields(self):
         from .forms import SavingsAccountForm
@@ -117,6 +119,7 @@ class SavingsAccountTests(TestCase):
                 "rate",
                 "interest_method",
                 "payout_day",
+                "comment",
             ],
         )
 
