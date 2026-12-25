@@ -39,6 +39,7 @@ class SavingsAccountTests(TestCase):
             number="1234",
             opened_at=date(2025, 12, 14),
             initial_balance=Decimal("0.00"),
+            comment="Для отпуска",
         )
         self.savings = SavingsAccount.objects.create(
             account=self.account,
@@ -333,6 +334,13 @@ class SavingsAccountTests(TestCase):
         response = self.client.get(reverse("finance_accounts:savings_list"))
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, self.account.display_name)
+
+    def test_savings_detail_shows_comment(self):
+        response = self.client.get(
+            reverse("finance_accounts:savings_detail", args=[self.account.pk])
+        )
+        self.assertContains(response, "Комментарий")
+        self.assertContains(response, "Для отпуска")
 
     def test_savings_pages_are_private(self):
         other = User.objects.create_user("other-sav", password="pass12345")

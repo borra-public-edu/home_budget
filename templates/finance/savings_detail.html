@@ -28,6 +28,7 @@
         <li class="list-group-item d-flex justify-content-between"><span>Тип начисления</span><strong>{{ savings.get_interest_method_display }}</strong></li>
         <li class="list-group-item d-flex justify-content-between"><span>Расчётный день</span><strong>{{ savings.get_payout_day_display }}</strong></li>
         <li class="list-group-item d-flex justify-content-between"><span>Следующая выплата</span><strong>{{ next_payout|date:"d.m.Y" }}</strong></li>
+        <li class="list-group-item d-flex justify-content-between"><span>Комментарий</span><span>{{ account.comment|default:"—" }}</span></li>
       </ul>
     </div>
 
