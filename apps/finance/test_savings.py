@@ -302,11 +302,34 @@ class SavingsAccountTests(TestCase):
         response = self.client.get(reverse("finance_accounts:list"))
         self.assertContains(response, "Накопительный счёт")
         self.assertContains(
+            response, reverse("finance_accounts:savings_list")
+        )
+        self.assertNotContains(
             response,
             reverse("finance_accounts:savings_detail", args=[self.account.pk]),
         )
         dashboard = self.client.get(reverse("dashboard"))
         self.assertContains(dashboard, self.account.display_name)
+
+    def test_savings_list_has_open_button_and_create_link(self):
+        response = self.client.get(reverse("finance_accounts:savings_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, self.account.display_name)
+        self.assertContains(
+            response,
+            reverse("finance_accounts:savings_detail", args=[self.account.pk]),
+        )
+        self.assertContains(response, "Открыть")
+        self.assertContains(
+            response, reverse("finance_accounts:savings_create")
+        )
+
+    def test_savings_list_is_private(self):
+        other = User.objects.create_user("other-sav-list", password="pass12345")
+        self.client.force_login(other)
+        response = self.client.get(reverse("finance_accounts:savings_list"))
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, self.account.display_name)
 
     def test_savings_pages_are_private(self):
         other = User.objects.create_user("other-sav", password="pass12345")

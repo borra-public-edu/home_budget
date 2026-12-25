@@ -165,6 +165,35 @@ def _get_savings(request, pk):
 
 
 @login_required
+def savings_list(request):
+    status = request.GET.get("status", "active")
+    accounts = list(
+        Account.objects.filter(user=request.user, type=Account.Type.SAVINGS)
+        .select_related("bank", "savings")
+        .prefetch_related("savings__rates", "savings__payouts")
+    )
+    if status == "closed":
+        accounts = [account for account in accounts if not account.is_active]
+    elif status != "all":
+        accounts = [account for account in accounts if account.is_active]
+    else:
+        status = "all"
+    if status not in {"active", "closed", "all"}:
+        status = "active"
+        accounts = [account for account in accounts if account.is_active]
+
+    for account in accounts:
+        account.savings_current_rate = current_rate(account.savings)
+
+    accounts.sort(key=lambda a: (a.bank.name if a.bank else "", a.name, a.pk))
+    return render(
+        request,
+        "finance/savings_list.html",
+        {"accounts": accounts, "status": status},
+    )
+
+
+@login_required
 def savings_create(request):
     form = SavingsAccountForm(request.user, request.POST or None)
     if request.method == "POST" and form.is_valid():
