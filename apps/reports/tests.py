@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -62,3 +62,49 @@ class ReportServiceTests(TestCase):
         response = self.client.get(reverse("reports:report"))
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "Динамика по месяцам")
+
+    def test_report_page_has_period_shortcut_links(self):
+        self.client.force_login(self.user)
+        today = date.today()
+        current_start = today.replace(day=1)
+        if today.month == 12:
+            current_end = date(today.year, 12, 31)
+        else:
+            current_end = date(today.year, today.month + 1, 1) - timedelta(days=1)
+        previous_end = current_start - timedelta(days=1)
+        previous_start = previous_end.replace(day=1)
+
+        response = self.client.get(reverse("reports:report"))
+        expected_periods = [
+            ("Текущий месяц", current_start, current_end),
+            ("Предыдущий месяц", previous_start, previous_end),
+            ("Текущий год", date(today.year, 1, 1), date(today.year, 12, 31)),
+            (
+                "Предыдущий год",
+                date(today.year - 1, 1, 1),
+                date(today.year - 1, 12, 31),
+            ),
+        ]
+        links = response.context["period_links"]
+        self.assertEqual(len(links), 4)
+        for link, (label, start, end) in zip(links, expected_periods):
+            self.assertEqual(link["label"], label)
+            self.assertEqual(link["start"], start)
+            self.assertEqual(link["end"], end)
+            self.assertContains(response, label)
+            self.assertContains(
+                response,
+                f'href="?date_from={start:%Y-%m-%d}&amp;date_to={end:%Y-%m-%d}"',
+                html=False,
+            )
+
+        link = links[0]
+        page = self.client.get(
+            reverse("reports:report"),
+            {
+                "date_from": link["start"].isoformat(),
+                "date_to": link["end"].isoformat(),
+            },
+        )
+        self.assertEqual(page.context["data"]["start"], link["start"])
+        self.assertEqual(page.context["data"]["end"], link["end"])

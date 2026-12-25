@@ -15,6 +15,11 @@
   <div class="col-auto d-flex align-items-end">
     <button class="btn btn-primary" type="submit">Показать</button>
   </div>
+  <div class="col-auto d-flex align-items-end flex-wrap gap-3 pb-2">
+    {% for period in period_links %}
+      <a class="link-secondary text-decoration-none" href="?date_from={{ period.start|date:'Y-m-d' }}&amp;date_to={{ period.end|date:'Y-m-d' }}">{{ period.label }}</a>
+    {% endfor %}
+  </div>
 </form>
 
 <div class="row g-3 mb-4">

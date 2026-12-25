@@ -1,5 +1,5 @@
 """Отчёты за период."""
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import render
@@ -18,6 +18,35 @@ def _parse_date(value: str | None, default: date) -> date:
     return default
 
 
+def _period_links(today: date) -> list[dict]:
+    """Быстрые ссылки на популярные периоды отчёта."""
+    current_start, current_end = month_bounds(today)
+    previous_day = today.replace(day=1) - timedelta(days=1)
+    previous_start, previous_end = month_bounds(previous_day)
+    return [
+        {
+            "label": "Текущий месяц",
+            "start": current_start,
+            "end": current_end,
+        },
+        {
+            "label": "Предыдущий месяц",
+            "start": previous_start,
+            "end": previous_end,
+        },
+        {
+            "label": "Текущий год",
+            "start": date(today.year, 1, 1),
+            "end": date(today.year, 12, 31),
+        },
+        {
+            "label": "Предыдущий год",
+            "start": date(today.year - 1, 1, 1),
+            "end": date(today.year - 1, 12, 31),
+        },
+    ]
+
+
 @login_required
 def report(request):
     today = date.today()
@@ -29,5 +58,8 @@ def report(request):
     return render(
         request,
         "reports/report.html",
-        {"data": report_data(request.user, start, end)},
+        {
+            "data": report_data(request.user, start, end),
+            "period_links": _period_links(today),
+        },
     )
