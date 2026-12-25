@@ -7,6 +7,7 @@ from .models import (
     SavingsAccount,
     SavingsPayout,
     SavingsRate,
+    Subcategory,
     Transaction,
     Transfer,
 )
@@ -41,9 +42,24 @@ class CategoryAdmin(admin.ModelAdmin):
     search_fields = ("name",)
 
 
+@admin.register(Subcategory)
+class SubcategoryAdmin(admin.ModelAdmin):
+    list_display = ("name", "category", "user")
+    list_filter = ("category__kind",)
+    search_fields = ("name", "category__name")
+
+
 @admin.register(Transaction)
 class TransactionAdmin(admin.ModelAdmin):
-    list_display = ("date", "user", "kind", "amount", "account", "category")
+    list_display = (
+        "date",
+        "user",
+        "kind",
+        "amount",
+        "account",
+        "category",
+        "subcategory",
+    )
     list_filter = ("kind", "date")
     search_fields = ("comment",)
 

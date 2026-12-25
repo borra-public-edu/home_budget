@@ -59,7 +59,7 @@ def dashboard(request):
             "savings_accounts": savings_accounts[:6],
             "budgets": budget_rows(request.user, start),
             "recent": request.user.transactions.select_related(
-                "account", "category"
+                "account", "category", "subcategory"
             )[:8],
         },
     )

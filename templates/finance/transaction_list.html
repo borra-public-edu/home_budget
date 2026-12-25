@@ -48,7 +48,7 @@
             {% if t.kind == 'income' %}<span class="badge bg-success">доход</span>
             {% else %}<span class="badge bg-danger">расход</span>{% endif %}
           </td>
-          <td>{{ t.category.name }}</td>
+          <td>{{ t.category.name }}{% if t.subcategory %} / {{ t.subcategory.name }}{% endif %}</td>
           <td>{{ t.account.display_name }}</td>
           <td class="small text-muted">{{ t.comment }}</td>
           <td class="text-end money {% if t.kind == 'income' %}text-success{% else %}text-danger{% endif %}">

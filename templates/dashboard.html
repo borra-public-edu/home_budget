@@ -73,7 +73,7 @@
           {% for t in recent %}
             <tr>
               <td>{{ t.date|date:"d.m.Y" }}</td>
-              <td>{{ t.category.name }}</td>
+              <td>{{ t.category.name }}{% if t.subcategory %} / {{ t.subcategory.name }}{% endif %}</td>
               <td>{{ t.account.display_name }}</td>
               <td class="text-end money {% if t.kind == 'income' %}text-success{% else %}text-danger{% endif %}">
                 {% if t.kind == 'income' %}+{% else %}−{% endif %}{{ t.amount|floatformat:2 }} ₽

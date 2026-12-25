@@ -64,7 +64,9 @@ def account_balance_history(account: Account) -> list[dict]:
     }
 
     events = []
-    for transaction in account.transactions.select_related("category").order_by(
+    for transaction in account.transactions.select_related(
+        "category", "subcategory"
+    ).order_by(
         "date", "id"
     ):
         amount = (
@@ -77,7 +79,11 @@ def account_balance_history(account: Account) -> list[dict]:
                 "date": transaction.date,
                 "kind": transaction.kind,
                 "kind_display": transaction.get_kind_display(),
-                "category": transaction.category.name,
+                "category": (
+                    f"{transaction.category.name} / {transaction.subcategory.name}"
+                    if transaction.subcategory
+                    else transaction.category.name
+                ),
                 "amount": amount,
                 "comment": transaction.comment,
                 "is_positive": amount > 0,

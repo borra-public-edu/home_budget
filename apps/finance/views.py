@@ -15,10 +15,11 @@ from .forms import (
     SavingsAccountForm,
     SavingsPayoutForm,
     SavingsRateForm,
+    SubcategoryForm,
     TransactionForm,
     TransferForm,
 )
-from .models import Account, Bank, Category, Transaction, Transfer
+from .models import Account, Bank, Category, Subcategory, Transaction, Transfer
 from .services import (
     account_balance_history,
     calculate_savings_income,
@@ -41,6 +42,14 @@ def _get_bank(request, pk) -> Bank:
 
 def _get_category(request, pk) -> Category:
     return get_object_or_404(Category, pk=pk, user=request.user)
+
+
+def _get_subcategory(request, pk) -> Subcategory:
+    return get_object_or_404(
+        Subcategory.objects.select_related("category"),
+        pk=pk,
+        user=request.user,
+    )
 
 
 def _get_transaction(request, pk) -> Transaction:
@@ -442,12 +451,80 @@ def category_archive(request, pk):
     return redirect("finance_categories:list")
 
 
+@login_required
+def subcategory_list(request):
+    subcategories = request.user.subcategories.select_related("category")
+    return render(
+        request,
+        "finance/subcategory_list.html",
+        {"subcategories": subcategories},
+    )
+
+
+@login_required
+def subcategory_create(request):
+    form = SubcategoryForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Подкатегория добавлена.")
+        return redirect("finance_categories:subcategory_list")
+    return render(
+        request,
+        "finance/subcategory_form.html",
+        {"form": form, "title": "Новая подкатегория"},
+    )
+
+
+@login_required
+def subcategory_update(request, pk):
+    subcategory = _get_subcategory(request, pk)
+    form = SubcategoryForm(
+        request.user, request.POST or None, instance=subcategory
+    )
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        messages.success(request, "Подкатегория обновлена.")
+        return redirect("finance_categories:subcategory_list")
+    return render(
+        request,
+        "finance/subcategory_form.html",
+        {
+            "form": form,
+            "title": "Изменить подкатегорию",
+            "object": subcategory,
+        },
+    )
+
+
+@login_required
+def subcategory_delete(request, pk):
+    subcategory = _get_subcategory(request, pk)
+    if request.method == "POST":
+        try:
+            subcategory.delete()
+            messages.success(request, "Подкатегория удалена.")
+        except ProtectedError:
+            messages.error(
+                request,
+                "Нельзя удалить подкатегорию: по ней есть операции. "
+                "Сначала удалите или измените связанные операции.",
+            )
+        return redirect("finance_categories:subcategory_list")
+    return render(
+        request,
+        "finance/confirm_delete.html",
+        {"object": subcategory, "kind": "подкатегорию"},
+    )
+
+
 # --- Операции ------------------------------------------------------------
 
 
 @login_required
 def transaction_list(request):
-    transactions = request.user.transactions.select_related("account", "category")
+    transactions = request.user.transactions.select_related(
+        "account", "category", "subcategory"
+    )
 
     month = request.GET.get("month", "")
     if month:

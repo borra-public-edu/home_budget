@@ -172,6 +172,45 @@ class Category(models.Model):
         return f"{self.name} ({self.get_kind_display().lower()})"
 
 
+class Subcategory(models.Model):
+    """Подкатегория внутри родительской категории."""
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="subcategories",
+        verbose_name="Пользователь",
+    )
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.PROTECT,
+        related_name="subcategories",
+        verbose_name="Родительская категория",
+    )
+    name = models.CharField("Название", max_length=100)
+
+    class Meta:
+        verbose_name = "Подкатегория"
+        verbose_name_plural = "Подкатегории"
+        ordering = ["category__kind", "category__name", "name", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["category", "name"],
+                name="unique_subcategory_per_category",
+            )
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.category.name} — {self.name}"
+
+    def clean(self) -> None:
+        errors = {}
+        if self.category_id and self.category.user_id != self.user_id:
+            errors["category"] = "Категория принадлежит другому пользователю."
+        if errors:
+            raise ValidationError(errors)
+
+
 class Transaction(models.Model):
     """Доход или расход по счёту."""
 
@@ -196,6 +235,14 @@ class Transaction(models.Model):
         on_delete=models.PROTECT,
         related_name="transactions",
         verbose_name="Категория",
+    )
+    subcategory = models.ForeignKey(
+        Subcategory,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="transactions",
+        verbose_name="Подкатегория",
     )
     kind = models.CharField("Тип", max_length=10, choices=Kind.choices)
     amount = models.DecimalField("Сумма", max_digits=12, decimal_places=2)
@@ -223,6 +270,11 @@ class Transaction(models.Model):
                 errors["category"] = "Категория принадлежит другому пользователю."
             elif self.kind and self.category.kind != self.kind:
                 errors["category"] = "Тип категории не совпадает с типом операции."
+        if self.subcategory_id:
+            if self.subcategory.user_id != self.user_id:
+                errors["subcategory"] = "Подкатегория принадлежит другому пользователю."
+            elif self.category_id and self.subcategory.category_id != self.category_id:
+                errors["subcategory"] = "Подкатегория не относится к выбранной категории."
         if errors:
             raise ValidationError(errors)
 

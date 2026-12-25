@@ -3,7 +3,11 @@
 {% block content %}
 <div class="d-flex justify-content-between align-items-center mb-3">
   <h1 class="h3 mb-0">Категории</h1>
-  <a class="btn btn-primary" href="{% url 'finance_categories:create' %}">+ Категория</a>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_categories:subcategory_list' %}">Подкатегории</a>
+    <a class="btn btn-outline-secondary" href="{% url 'finance_categories:subcategory_create' %}">+ Подкатегория</a>
+    <a class="btn btn-primary" href="{% url 'finance_categories:create' %}">+ Категория</a>
+  </div>
 </div>
 
 <form class="row g-2 mb-3" method="get">

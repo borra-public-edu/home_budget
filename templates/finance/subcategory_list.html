@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Подкатегории — Home Budget{% endblock %}
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+  <h1 class="h3 mb-0">Подкатегории</h1>
+  <div class="d-flex gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'finance_categories:list' %}">К категориям</a>
+    <a class="btn btn-primary" href="{% url 'finance_categories:subcategory_create' %}">+ Подкатегория</a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-responsive">
+    <table class="table mb-0 align-middle">
+      <thead><tr><th>Категория</th><th>Тип</th><th>Подкатегория</th><th></th></tr></thead>
+      <tbody>
+      {% for subcategory in subcategories %}
+        <tr>
+          <td>{{ subcategory.category.name }}</td>
+          <td>
+            {% if subcategory.category.kind == 'income' %}
+              <span class="badge bg-success">доход</span>
+            {% else %}
+              <span class="badge bg-danger">расход</span>
+            {% endif %}
+          </td>
+          <td>{{ subcategory.name }}</td>
+          <td class="text-end">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'finance_categories:subcategory_update' subcategory.pk %}">Изменить</a>
+            <a class="btn btn-sm btn-outline-danger" href="{% url 'finance_categories:subcategory_delete' subcategory.pk %}">Удалить</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="text-muted p-3">Подкатегорий пока нет.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

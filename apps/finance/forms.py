@@ -11,6 +11,7 @@ from .models import (
     Bank,
     Category,
     SavingsAccount,
+    Subcategory,
     Transaction,
     Transfer,
 )
@@ -156,12 +157,56 @@ class CategoryForm(BootstrapMixin, forms.ModelForm):
         return instance
 
 
+class SubcategoryForm(BootstrapMixin, forms.ModelForm):
+    """Создаёт и редактирует подкатегорию внутри категории пользователя."""
+
+    class Meta:
+        model = Subcategory
+        fields = ("category", "name")
+
+    def __init__(self, user, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        if not self.instance.pk:
+            self.instance.user = user
+        categories = Category.objects.filter(user=user)
+        if not self.instance.pk:
+            categories = categories.filter(is_archived=False)
+        self.fields["category"].queryset = categories
+        self.fields["category"].label = "Родительская категория"
+        self._apply_bootstrap()
+
+    def clean(self):
+        cleaned = super().clean()
+        name = (cleaned.get("name") or "").strip()
+        category = cleaned.get("category")
+        if category and category.user_id != self.user.id:
+            self.add_error("category", "Категория принадлежит другому пользователю.")
+        if name and category:
+            qs = Subcategory.objects.filter(category=category)
+            if self.instance.pk:
+                qs = qs.exclude(pk=self.instance.pk)
+            if any(item.name.strip().lower() == name.lower() for item in qs):
+                self.add_error(
+                    "name", "Такая подкатегория уже есть у этой категории."
+                )
+        return cleaned
+
+    def save(self, commit=True):
+        instance = super().save(commit=False)
+        instance.user = self.user
+        if commit:
+            instance.full_clean()
+            instance.save()
+        return instance
+
+
 class TransactionForm(BootstrapMixin, forms.ModelForm):
     """Тип операции определяется выбранной категорией."""
 
     class Meta:
         model = Transaction
-        fields = ("account", "category", "amount", "date", "comment")
+        fields = ("account", "category", "subcategory", "amount", "date", "comment")
         widgets = {
             "date": forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d"),
         }
@@ -180,6 +225,14 @@ class TransactionForm(BootstrapMixin, forms.ModelForm):
             categories = categories.filter(is_archived=False)
         self.fields["category"].queryset = categories
         self.fields["category"].label = "Категория (доход или расход)"
+        subcategories = Subcategory.objects.filter(user=user).select_related(
+            "category"
+        )
+        if not self.instance.pk:
+            subcategories = subcategories.filter(category__is_archived=False)
+        self.fields["subcategory"].queryset = subcategories
+        self.fields["subcategory"].required = False
+        self.fields["subcategory"].label = "Подкатегория (необязательно)"
         if not self.is_bound and not self.instance.pk:
             self.fields["date"].initial = date.today()
         self.fields["date"].input_formats = ["%Y-%m-%d"]
@@ -193,6 +246,16 @@ class TransactionForm(BootstrapMixin, forms.ModelForm):
             self.add_error("account", "Счёт принадлежит другому пользователю.")
         if category and category.user_id != self.user.id:
             self.add_error("category", "Категория принадлежит другому пользователю.")
+        subcategory = cleaned.get("subcategory")
+        if subcategory:
+            if subcategory.user_id != self.user.id:
+                self.add_error(
+                    "subcategory", "Подкатегория принадлежит другому пользователю."
+                )
+            elif category and subcategory.category_id != category.pk:
+                self.add_error(
+                    "subcategory", "Подкатегория не относится к выбранной категории."
+                )
         return cleaned
 
     def save(self, commit=True):
