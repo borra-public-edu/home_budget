@@ -717,6 +717,11 @@ class DepositViewTests(TestCase):
         self.assertContains(response, f'id="closureChart{year}"')
         self.assertContains(response, f'id="closureChart{year + 1}"')
         self.assertEqual(content.count("height: 380px"), 2)
+        self.assertEqual(content.count("<th>Показатель</th>"), 2)
+        self.assertEqual(content.count("<th>Тело + проценты</th>"), 2)
+        self.assertEqual(content.count("<th>Проценты</th>"), 2)
+        self.assertEqual(content.count("<th class=\"text-end\">Янв</th>"), 2)
+        self.assertNotContains(response, "closureValueLabels")
 
     def test_create_prolong_and_close_pages(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))

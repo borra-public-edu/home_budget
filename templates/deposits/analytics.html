@@ -67,22 +67,36 @@
   </div>
 </div>
 
-<div class="card mt-4 mb-4">
-  <div class="card-header">Закрытие вкладов — {{ data.closure_charts.0.year }} год</div>
+{% for chart in data.closure_charts %}
+<div class="card {% if forloop.first %}mt-4 {% endif %}mb-4">
+  <div class="card-header">Закрытие вкладов — {{ chart.year }} год</div>
   <div class="card-body">
     <div style="position: relative; height: 380px;">
-      <canvas id="closureChart{{ data.closure_charts.0.year }}"></canvas>
+      <canvas id="closureChart{{ chart.year }}"></canvas>
+    </div>
+    <div class="table-responsive mt-3">
+      <table class="table table-sm table-bordered mb-0">
+        <thead>
+          <tr>
+            <th>Показатель</th>
+            {% for label in chart.labels %}<th class="text-end">{{ label }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Тело + проценты</th>
+            {% for value in chart.total %}<td class="text-end money">{{ value|floatformat:2 }} ₽</td>{% endfor %}
+          </tr>
+          <tr>
+            <th>Проценты</th>
+            {% for value in chart.interest %}<td class="text-end money">{{ value|floatformat:2 }} ₽</td>{% endfor %}
+          </tr>
+        </tbody>
+      </table>
     </div>
   </div>
 </div>
-<div class="card">
-  <div class="card-header">Закрытие вкладов — {{ data.closure_charts.1.year }} год</div>
-  <div class="card-body">
-    <div style="position: relative; height: 380px;">
-      <canvas id="closureChart{{ data.closure_charts.1.year }}"></canvas>
-    </div>
-  </div>
-</div>
+{% endfor %}
 
 {{ data.closure_charts|json_script:"closure-charts-data" }}
 {% endblock %}
@@ -101,30 +115,6 @@
     });
   }
 
-  const closureValueLabels = {
-    id: 'closureValueLabels',
-    afterDatasetsDraw(chart) {
-      const { ctx } = chart;
-      ctx.save();
-      ctx.font = '10px sans-serif';
-      ctx.fillStyle = '#212529';
-      chart.data.datasets.forEach((dataset, datasetIndex) => {
-        const meta = chart.getDatasetMeta(datasetIndex);
-        meta.data.forEach((bar, index) => {
-          const value = dataset.data[index] ?? 0;
-          ctx.save();
-          ctx.translate(bar.x, bar.y - 2);
-          ctx.rotate(-Math.PI / 2);
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(formatClosureValue(value), 0, 0);
-          ctx.restore();
-        });
-      });
-      ctx.restore();
-    }
-  };
-
   closureCharts.forEach((chartData) => {
     new Chart(document.getElementById(`closureChart${chartData.year}`), {
       type: 'bar',
@@ -135,18 +125,12 @@
             label: 'Тело + проценты',
             data: chartData.total,
             backgroundColor: '#0d6efd'
-          },
-          {
-            label: 'Проценты',
-            data: chartData.interest,
-            backgroundColor: '#198754'
           }
         ]
       },
       options: {
         responsive: true,
         maintainAspectRatio: false,
-        layout: { padding: { top: 70 } },
         scales: {
           x: { ticks: { maxRotation: 90, minRotation: 0 } },
           y: {
@@ -158,7 +142,7 @@
           }
         },
         plugins: {
-          legend: { position: 'top' },
+          legend: { display: false },
           tooltip: {
             callbacks: {
               label: (context) =>
@@ -166,8 +150,7 @@
             }
           }
         }
-      },
-      plugins: [closureValueLabels]
+      }
     });
   });
 </script>
