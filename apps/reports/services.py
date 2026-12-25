@@ -46,6 +46,13 @@ def report_data(user, start: date, end: date) -> dict:
         for month, values in sorted(monthly.items())
     ]
 
+    expense_categories = [
+        row for row in by_category if row["kind"] == Category.Kind.EXPENSE
+    ]
+    income_categories = [
+        row for row in by_category if row["kind"] == Category.Kind.INCOME
+    ]
+
     return {
         "start": start,
         "end": end,
@@ -53,6 +60,8 @@ def report_data(user, start: date, end: date) -> dict:
         "expense": expense,
         "balance": income - expense,
         "by_category": by_category,
+        "expense_categories": expense_categories,
+        "income_categories": income_categories,
         "monthly": monthly_rows,
         "chart": {
             "labels": [row["month"].strftime("%m.%Y") for row in monthly_rows],

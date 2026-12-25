@@ -43,6 +43,14 @@ class ReportServiceTests(TestCase):
         self.assertEqual(data["expense"], Decimal("3000.00"))
         self.assertEqual(data["balance"], Decimal("47000.00"))
         self.assertEqual(len(data["monthly"]), 1)
+        self.assertEqual(
+            [row["category__name"] for row in data["expense_categories"]],
+            ["Продукты"],
+        )
+        self.assertEqual(
+            [row["category__name"] for row in data["income_categories"]],
+            ["Зарплата"],
+        )
 
     def test_transfers_are_not_income_or_expense(self):
         other = Account.objects.create(user=self.user, name="Наличные")
@@ -108,3 +116,37 @@ class ReportServiceTests(TestCase):
         )
         self.assertEqual(page.context["data"]["start"], link["start"])
         self.assertEqual(page.context["data"]["end"], link["end"])
+
+    def test_report_page_has_separate_expense_and_income_category_blocks(self):
+        self.client.force_login(self.user)
+        Transaction.objects.create(
+            user=self.user,
+            account=self.account,
+            category=self.food,
+            kind=Category.Kind.EXPENSE,
+            amount=Decimal("3000.00"),
+            date=date(2026, 1, 12),
+        )
+        Transaction.objects.create(
+            user=self.user,
+            account=self.account,
+            category=self.salary,
+            kind=Category.Kind.INCOME,
+            amount=Decimal("50000.00"),
+            date=date(2026, 1, 10),
+        )
+        response = self.client.get(
+            reverse("reports:report"),
+            {"date_from": "2026-01-01", "date_to": "2026-01-31"},
+        )
+        content = response.content.decode()
+        expense_pos = content.index("Категории расходов")
+        income_pos = content.index("Категории доходов")
+        self.assertLess(expense_pos, income_pos)
+        expense_html = content[expense_pos:income_pos]
+        income_html = content[income_pos:]
+        self.assertIn("Продукты", expense_html)
+        self.assertNotIn("Зарплата", expense_html)
+        self.assertIn("Зарплата", income_html)
+        self.assertNotIn("Продукты", income_html)
+        self.assertNotIn("Разбивка по категориям", content)

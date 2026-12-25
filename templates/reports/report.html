@@ -52,23 +52,46 @@
   </div>
 </div>
 
-<div class="card">
-  <div class="card-header">Разбивка по категориям</div>
-  <div class="table-responsive">
-    <table class="table mb-0">
-      <thead><tr><th>Тип</th><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
-      <tbody>
-      {% for row in data.by_category %}
-        <tr>
-          <td>{% if row.kind == 'income' %}<span class="badge bg-success">доход</span>{% else %}<span class="badge bg-danger">расход</span>{% endif %}</td>
-          <td>{{ row.category__name }}</td>
-          <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
-        </tr>
-      {% empty %}
-        <tr><td colspan="3" class="text-muted p-3">За период операций нет.</td></tr>
-      {% endfor %}
-      </tbody>
-    </table>
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Категории расходов</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
+          <tbody>
+          {% for row in data.expense_categories %}
+            <tr>
+              <td>{{ row.category__name }}</td>
+              <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="2" class="text-muted p-3">Расходов за период нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="card h-100">
+      <div class="card-header">Категории доходов</div>
+      <div class="table-responsive">
+        <table class="table mb-0">
+          <thead><tr><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
+          <tbody>
+          {% for row in data.income_categories %}
+            <tr>
+              <td>{{ row.category__name }}</td>
+              <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="2" class="text-muted p-3">Доходов за период нет.</td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
   </div>
 </div>
 
