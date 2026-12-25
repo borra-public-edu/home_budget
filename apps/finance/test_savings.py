@@ -342,6 +342,19 @@ class SavingsAccountTests(TestCase):
         self.assertContains(response, "Комментарий")
         self.assertContains(response, "Для отпуска")
 
+    def test_long_comment_wraps_without_breaking_layout(self):
+        long_comment = "я" * 128
+        self.account.comment = long_comment
+        self.account.save(update_fields=["comment"])
+        detail = self.client.get(
+            reverse("finance_accounts:savings_detail", args=[self.account.pk])
+        )
+        self.assertContains(detail, long_comment)
+        self.assertContains(detail, "text-wrap-anywhere")
+        accounts = self.client.get(reverse("finance_accounts:list"))
+        self.assertContains(accounts, long_comment)
+        self.assertContains(accounts, "comment-cell text-wrap-anywhere")
+
     def test_savings_pages_are_private(self):
         other = User.objects.create_user("other-sav", password="pass12345")
         self.client.force_login(other)
