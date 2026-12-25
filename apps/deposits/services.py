@@ -349,12 +349,23 @@ def _actual_closure_amounts(deposit: Deposit) -> tuple[Decimal, Decimal]:
     return total.quantize(MONEY, rounding=ROUND_HALF_UP), interest
 
 
-def deposit_closure_charts(user, today: date | None = None) -> list[dict]:
-    """Помесячное распределение закрытий вкладов на текущий и следующий год.
+def _add_to_bucket(buckets: dict, event_date: date | None, key: str, amount: Decimal) -> None:
+    """Добавляет сумму в месячный столбец выбранного года, если год входит в график."""
+    if event_date is None or event_date.year not in buckets:
+        return
+    bucket = buckets[event_date.year]
+    bucket[key][event_date.month - 1] += amount.quantize(
+        MONEY, rounding=ROUND_HALF_UP
+    )
 
-    Для закрытых вкладов используются фактические дата закрытия, сумма возврата
-    и начисленные проценты. Для активных вкладов — ожидаемая дата закрытия
-    текущего срока и ожидаемый доход по нему.
+
+def deposit_closure_charts(user, today: date | None = None) -> list[dict]:
+    """Помесячное распределение закрытий и процентов по вкладам.
+
+    Проценты каждого срока попадают в месяц их начисления (окончания срока, а
+    при досрочном закрытии — месяц закрытия). Сумма «тело + проценты» попадает
+    в месяц фактического закрытия вклада или ожидаемого закрытия текущего срока
+    активного вклада.
     """
     today = today or date.today()
     years = [today.year, today.year + 1]
@@ -374,38 +385,58 @@ def deposit_closure_charts(user, today: date | None = None) -> list[dict]:
         .prefetch_related("terms")
     )
     for deposit in deposits:
+        terms = sorted(
+            deposit.terms.all(), key=lambda item: (item.start_date, item.id)
+        )
+        if not terms:
+            continue
+        current_term = terms[-1]
+
         if deposit.status == Deposit.Status.ACTIVE:
-            term = deposit.current_term
-            if term is None:
-                continue
-            event_date = term.end_date
-            if event_date.year not in buckets:
-                continue
             balance = deposit.account.balance
-            previous_interest = _terms_interest(
-                deposit, exclude_term_id=term.pk
+            expected_current = interest_amount(
+                balance, current_term.interest_rate, current_term.days
             )
-            current_expected = interest_amount(
-                balance, term.interest_rate, term.days
-            )
-            interest = (previous_interest + current_expected).quantize(
-                MONEY, rounding=ROUND_HALF_UP
-            )
-            total = (balance + current_expected).quantize(
-                MONEY, rounding=ROUND_HALF_UP
-            )
+            for term in terms[:-1]:
+                if term.accrued_interest:
+                    _add_to_bucket(
+                        buckets,
+                        term.end_date,
+                        "interest",
+                        term.accrued_interest,
+                    )
+            if current_term.end_date.year in buckets:
+                _add_to_bucket(
+                    buckets,
+                    current_term.end_date,
+                    "interest",
+                    expected_current,
+                )
+                total = (balance + expected_current).quantize(
+                    MONEY, rounding=ROUND_HALF_UP
+                )
+                _add_to_bucket(
+                    buckets, current_term.end_date, "total", total
+                )
         else:
             if deposit.closed_at is None:
                 continue
-            event_date = deposit.closed_at
-            if event_date.year not in buckets:
-                continue
-            total, interest = _actual_closure_amounts(deposit)
-
-        bucket = buckets[event_date.year]
-        month = event_date.month - 1
-        bucket["total"][month] += total
-        bucket["interest"][month] += interest
+            for term in terms:
+                if not term.accrued_interest:
+                    continue
+                event_date = (
+                    deposit.closed_at
+                    if term.closed_early and deposit.closed_at
+                    else term.end_date
+                )
+                _add_to_bucket(
+                    buckets,
+                    event_date,
+                    "interest",
+                    term.accrued_interest,
+                )
+            total, _ = _actual_closure_amounts(deposit)
+            _add_to_bucket(buckets, deposit.closed_at, "total", total)
 
     charts = []
     for year in years:
