@@ -284,6 +284,126 @@ def close_deposit(
     return interest
 
 
+MONTH_LABELS = [
+    "Янв",
+    "Фев",
+    "Мар",
+    "Апр",
+    "Май",
+    "Июн",
+    "Июл",
+    "Авг",
+    "Сен",
+    "Окт",
+    "Ноя",
+    "Дек",
+]
+
+
+def _actual_closure_amounts(deposit: Deposit) -> tuple[Decimal, Decimal]:
+    """Фактические сумма возврата и проценты закрытого вклада."""
+    term = deposit.current_term
+    interest = (term.accrued_interest if term else Decimal("0.00")).quantize(
+        MONEY, rounding=ROUND_HALF_UP
+    )
+    transfer = None
+    if deposit.closed_at:
+        transfers = Transfer.objects.filter(
+            user_id=deposit.user_id,
+            from_account_id=deposit.account_id,
+            date=deposit.closed_at,
+        ).order_by("-id")
+        expected_comment = f"Возврат вклада «{deposit.account.display_name}»"
+        transfer = next(
+            (item for item in transfers if item.comment == expected_comment),
+            None,
+        )
+        if transfer is None:
+            transfer = transfers.first()
+    if transfer is not None:
+        total = transfer.amount
+    else:
+        start_balance = (
+            term.start_balance
+            if term and term.start_balance > 0
+            else deposit.account.initial_balance
+        )
+        total = (start_balance or Decimal("0.00")) + interest
+    return total.quantize(MONEY, rounding=ROUND_HALF_UP), interest
+
+
+def deposit_closure_charts(user, today: date | None = None) -> list[dict]:
+    """Помесячное распределение закрытий вкладов на текущий и следующий год.
+
+    Для закрытых вкладов используются фактические дата закрытия, сумма возврата
+    и начисленные проценты. Для активных вкладов — ожидаемая дата закрытия
+    текущего срока и ожидаемый доход по нему.
+    """
+    today = today or date.today()
+    years = [today.year, today.year + 1]
+    buckets = {
+        year: {
+            "year": year,
+            "labels": list(MONTH_LABELS),
+            "total": [Decimal("0.00") for _ in range(12)],
+            "interest": [Decimal("0.00") for _ in range(12)],
+        }
+        for year in years
+    }
+
+    deposits = list(
+        Deposit.objects.filter(user=user)
+        .select_related("account")
+        .prefetch_related("terms")
+    )
+    for deposit in deposits:
+        if deposit.status == Deposit.Status.ACTIVE:
+            term = deposit.current_term
+            if term is None:
+                continue
+            event_date = term.end_date
+            if event_date.year not in buckets:
+                continue
+            balance = deposit.account.balance
+            interest = interest_amount(
+                balance, term.interest_rate, term.days
+            )
+            total = (balance + interest).quantize(
+                MONEY, rounding=ROUND_HALF_UP
+            )
+        else:
+            if deposit.closed_at is None:
+                continue
+            event_date = deposit.closed_at
+            if event_date.year not in buckets:
+                continue
+            total, interest = _actual_closure_amounts(deposit)
+
+        bucket = buckets[event_date.year]
+        month = event_date.month - 1
+        bucket["total"][month] += total
+        bucket["interest"][month] += interest
+
+    charts = []
+    for year in years:
+        bucket = buckets[year]
+        charts.append(
+            {
+                "year": year,
+                "labels": bucket["labels"],
+                "total": [
+                    float(value.quantize(MONEY, rounding=ROUND_HALF_UP))
+                    for value in bucket["total"]
+                ],
+                "interest": [
+                    float(value.quantize(MONEY, rounding=ROUND_HALF_UP))
+                    for value in bucket["interest"]
+                ],
+            }
+        )
+    return charts
+
+
 def deposit_analytics(user) -> dict:
     """Сводка по активным вкладам пользователя."""
     deposits = list(
@@ -331,4 +451,5 @@ def deposit_analytics(user) -> dict:
         "average_rate": average_rate.quantize(Decimal("0.01")),
         "by_bank": sorted(by_bank.items(), key=lambda item: -item[1]),
         "nearest": rows[:5],
+        "closure_charts": deposit_closure_charts(user),
     }

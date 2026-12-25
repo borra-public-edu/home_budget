@@ -312,6 +312,111 @@ class DepositServiceTests(TestCase):
             transfer.comment, "Возврат вклада «Вклад (1234)»"
         )
 
+    def test_analytics_closure_charts_use_fact_and_forecast(self):
+        today = date.today()
+        year = today.year
+
+        # Закрытый в срок вклад: факт в январе текущего года.
+        closed_account = Account.objects.create(
+            user=self.user,
+            name="Закрытый в срок",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="1111",
+            initial_balance=Decimal("1000.00"),
+        )
+        closed_deposit = Deposit.objects.create(
+            user=self.user, account=closed_account, term_days=31
+        )
+        DepositTerm.objects.create(
+            deposit=closed_deposit,
+            start_date=date(year - 1, 12, 1),
+            end_date=date(year, 1, 1),
+            interest_rate=Decimal("10"),
+            start_balance=Decimal("1000.00"),
+        )
+        closed_interest = interest_amount(Decimal("1000.00"), Decimal("10"), 31)
+        close_deposit(closed_deposit, target_account=self.target)
+
+        # Досрочно закрытый вклад: факт в мае текущего года.
+        early_account = Account.objects.create(
+            user=self.user,
+            name="Закрытый досрочно",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="2222",
+            initial_balance=Decimal("2000.00"),
+        )
+        early_deposit = Deposit.objects.create(
+            user=self.user, account=early_account, term_days=365
+        )
+        DepositTerm.objects.create(
+            deposit=early_deposit,
+            start_date=date(year, 1, 1),
+            end_date=date(year + 1, 1, 1),
+            interest_rate=Decimal("10"),
+            start_balance=Decimal("2000.00"),
+        )
+        close_deposit(
+            early_deposit,
+            target_account=self.target,
+            early=True,
+            close_date=date(year, 5, 10),
+            income=Decimal("50.00"),
+        )
+
+        # Активный вклад: прогноз закрытия в марте следующего года.
+        active_account = Account.objects.create(
+            user=self.user,
+            name="Активный",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="3333",
+            initial_balance=Decimal("5000.00"),
+        )
+        active_deposit = Deposit.objects.create(
+            user=self.user, account=active_account, term_days=100
+        )
+        active_start = date(year, 1, 1)
+        active_end = date(year + 1, 3, 15)
+        active_days = (active_end - active_start).days
+        DepositTerm.objects.create(
+            deposit=active_deposit,
+            start_date=active_start,
+            end_date=active_end,
+            interest_rate=Decimal("10"),
+            start_balance=Decimal("5000.00"),
+        )
+        expected_interest = interest_amount(
+            Decimal("5000.00"), Decimal("10"), active_days
+        )
+
+        charts = deposit_analytics(self.user)["closure_charts"]
+        self.assertEqual([chart["year"] for chart in charts], [year, year + 1])
+        current, next_year = charts
+        self.assertEqual(len(current["labels"]), 12)
+        self.assertEqual(len(current["total"]), 12)
+        self.assertEqual(len(current["interest"]), 12)
+
+        expected_closed_total = Decimal("1000.00") + closed_interest
+        self.assertAlmostEqual(
+            current["total"][0], float(expected_closed_total), places=2
+        )
+        self.assertAlmostEqual(
+            current["interest"][0], float(closed_interest), places=2
+        )
+        self.assertAlmostEqual(current["total"][4], 2050.00, places=2)
+        self.assertAlmostEqual(current["interest"][4], 50.00, places=2)
+        self.assertAlmostEqual(
+            next_year["total"][2],
+            float(Decimal("5000.00") + expected_interest),
+            places=2,
+        )
+        self.assertAlmostEqual(
+            next_year["interest"][2], float(expected_interest), places=2
+        )
+        self.assertEqual(sum(current["total"]), float(expected_closed_total + Decimal("2050.00")))
+
     def test_analytics_totals(self):
         second_bank = Bank.objects.create(user=self.user, name="Другой банк")
         second_account = Account.objects.create(
@@ -599,6 +704,19 @@ class DepositViewTests(TestCase):
         self.assertTrue(Bank.objects.filter(pk=deposit.account.bank_id).exists())
         messages = [str(message) for message in response.context["messages"]]
         self.assertTrue(any("Нельзя удалить банк" in message for message in messages))
+
+    def test_analytics_page_has_two_full_width_closure_charts(self):
+        response = self.client.get(reverse("deposits:analytics"))
+        content = response.content.decode()
+        self.assertContains(response, "Закрытие вкладов —")
+        self.assertContains(response, "closureChart")
+        self.assertContains(response, "closure-charts-data")
+        charts = response.context["data"]["closure_charts"]
+        self.assertEqual(len(charts), 2)
+        year = date.today().year
+        self.assertContains(response, f'id="closureChart{year}"')
+        self.assertContains(response, f'id="closureChart{year + 1}"')
+        self.assertEqual(content.count("height: 380px"), 2)
 
     def test_create_prolong_and_close_pages(self):
         deposit = self._create_deposit("Тест", date(2025, 1, 1))

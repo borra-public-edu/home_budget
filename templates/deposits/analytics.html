@@ -66,4 +66,109 @@
     </div>
   </div>
 </div>
+
+<div class="card mt-4 mb-4">
+  <div class="card-header">Закрытие вкладов — {{ data.closure_charts.0.year }} год</div>
+  <div class="card-body">
+    <div style="position: relative; height: 380px;">
+      <canvas id="closureChart{{ data.closure_charts.0.year }}"></canvas>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-header">Закрытие вкладов — {{ data.closure_charts.1.year }} год</div>
+  <div class="card-body">
+    <div style="position: relative; height: 380px;">
+      <canvas id="closureChart{{ data.closure_charts.1.year }}"></canvas>
+    </div>
+  </div>
+</div>
+
+{{ data.closure_charts|json_script:"closure-charts-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+  const closureCharts = JSON.parse(
+    document.getElementById('closure-charts-data').textContent
+  );
+
+  function formatClosureValue(value) {
+    return Number(value).toLocaleString('ru-RU', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    });
+  }
+
+  const closureValueLabels = {
+    id: 'closureValueLabels',
+    afterDatasetsDraw(chart) {
+      const { ctx } = chart;
+      ctx.save();
+      ctx.font = '10px sans-serif';
+      ctx.fillStyle = '#212529';
+      chart.data.datasets.forEach((dataset, datasetIndex) => {
+        const meta = chart.getDatasetMeta(datasetIndex);
+        meta.data.forEach((bar, index) => {
+          const value = dataset.data[index] ?? 0;
+          ctx.save();
+          ctx.translate(bar.x, bar.y - 2);
+          ctx.rotate(-Math.PI / 2);
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(formatClosureValue(value), 0, 0);
+          ctx.restore();
+        });
+      });
+      ctx.restore();
+    }
+  };
+
+  closureCharts.forEach((chartData) => {
+    new Chart(document.getElementById(`closureChart${chartData.year}`), {
+      type: 'bar',
+      data: {
+        labels: chartData.labels,
+        datasets: [
+          {
+            label: 'Тело + проценты',
+            data: chartData.total,
+            backgroundColor: '#0d6efd'
+          },
+          {
+            label: 'Проценты',
+            data: chartData.interest,
+            backgroundColor: '#198754'
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { top: 70 } },
+        scales: {
+          x: { ticks: { maxRotation: 90, minRotation: 0 } },
+          y: {
+            beginAtZero: true,
+            ticks: {
+              callback: (value) =>
+                Number(value).toLocaleString('ru-RU') + ' ₽'
+            }
+          }
+        },
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: {
+            callbacks: {
+              label: (context) =>
+                `${context.dataset.label}: ${formatClosureValue(context.raw)} ₽`
+            }
+          }
+        }
+      },
+      plugins: [closureValueLabels]
+    });
+  });
+</script>
 {% endblock %}
