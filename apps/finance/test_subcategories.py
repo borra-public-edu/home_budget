@@ -160,6 +160,72 @@ class SubcategoryTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(Transaction.objects.exists())
 
+    def test_transaction_create_form_shows_only_related_subcategories(self):
+        salary_sub = Subcategory.objects.create(
+            user=self.user, category=self.salary, name="Премия"
+        )
+        response = self.client.get(reverse("finance_operations:create"))
+        form = response.context["form"]
+        self.assertEqual(list(form.fields["subcategory"].queryset), [])
+        self.assertContains(response, "subcategory-options")
+        self.assertIn(str(self.transport.pk), form.subcategory_options)
+        self.assertIn(str(self.salary.pk), form.subcategory_options)
+        self.assertEqual(
+            [item["name"] for item in form.subcategory_options[str(self.transport.pk)]],
+            ["Автобус"],
+        )
+        self.assertEqual(
+            [item["name"] for item in form.subcategory_options[str(self.salary.pk)]],
+            ["Премия"],
+        )
+        subcategory_html = response.content.decode().split(
+            'id="id_subcategory"', 1
+        )[1].split("</select>", 1)[0]
+        self.assertNotIn(f'<option value="{salary_sub.pk}"', subcategory_html)
+
+        response = self.client.post(
+            reverse("finance_operations:create"),
+            {
+                "account": self.account.pk,
+                "category": self.transport.pk,
+                "amount": "10.00",
+                "date": date.today().isoformat(),
+                "comment": "",
+            },
+        )
+        self.assertRedirects(response, reverse("finance_operations:list"))
+
+    def test_transaction_edit_form_shows_only_related_subcategories(self):
+        salary_sub = Subcategory.objects.create(
+            user=self.user, category=self.salary, name="Премия"
+        )
+        transaction = Transaction.objects.create(
+            user=self.user,
+            account=self.account,
+            category=self.transport,
+            subcategory=self.bus,
+            kind=Transaction.Kind.EXPENSE,
+            amount=Decimal("40.00"),
+            date=date.today(),
+        )
+        response = self.client.get(
+            reverse("finance_operations:update", args=[transaction.pk])
+        )
+        form = response.context["form"]
+        self.assertEqual(
+            list(form.fields["subcategory"].queryset), [self.bus]
+        )
+        content = response.content.decode()
+        subcategory_html = content.split('id="id_subcategory"', 1)[1].split(
+            "</select>", 1
+        )[0]
+        self.assertIn(
+            f'<option value="{self.bus.pk}" selected>', subcategory_html
+        )
+        self.assertNotIn(
+            f'<option value="{salary_sub.pk}"', subcategory_html
+        )
+
     def test_transaction_list_and_history_show_subcategory(self):
         transaction = Transaction.objects.create(
             user=self.user,

@@ -1,5 +1,46 @@
 {% extends "base.html" %}
 {% block title %}{{ title }} — Home Budget{% endblock %}
+
+{% block extra_js %}
+{{ form.subcategory_options|json_script:"subcategory-options" }}
+<script>
+  (function () {
+    const optionsByCategory = JSON.parse(
+      document.getElementById('subcategory-options').textContent
+    );
+    const categorySelect = document.getElementById('id_category');
+    const subcategorySelect = document.getElementById('id_subcategory');
+    if (!categorySelect || !subcategorySelect) {
+      return;
+    }
+
+    function updateSubcategories() {
+      const current = subcategorySelect.value;
+      const items = optionsByCategory[categorySelect.value] || [];
+      subcategorySelect.innerHTML = '';
+      const empty = document.createElement('option');
+      empty.value = '';
+      empty.textContent = '---------';
+      subcategorySelect.appendChild(empty);
+      items.forEach((item) => {
+        const option = document.createElement('option');
+        option.value = item.id;
+        option.textContent = item.name;
+        if (String(item.id) === String(current)) {
+          option.selected = true;
+        }
+        subcategorySelect.appendChild(option);
+      });
+      if (!items.some((item) => String(item.id) === String(current))) {
+        subcategorySelect.value = '';
+      }
+    }
+
+    categorySelect.addEventListener('change', updateSubcategories);
+    updateSubcategories();
+  })();
+</script>
+{% endblock %}
 {% block content %}
 <div class="row justify-content-center">
   <div class="col-md-7 col-lg-6">

@@ -230,7 +230,31 @@ class TransactionForm(BootstrapMixin, forms.ModelForm):
         )
         if not self.instance.pk:
             subcategories = subcategories.filter(category__is_archived=False)
-        self.fields["subcategory"].queryset = subcategories
+        all_subcategories = list(subcategories.order_by("name", "id"))
+        self.subcategory_options = {}
+        for subcategory in all_subcategories:
+            self.subcategory_options.setdefault(
+                str(subcategory.category_id), []
+            ).append({"id": subcategory.pk, "name": subcategory.name})
+
+        if self.is_bound:
+            selected_category = self.data.get("category")
+        elif self.instance.pk:
+            selected_category = self.instance.category_id
+        else:
+            selected_category = None
+        try:
+            selected_category = (
+                int(selected_category) if selected_category else None
+            )
+        except (TypeError, ValueError):
+            selected_category = None
+        if selected_category:
+            self.fields["subcategory"].queryset = subcategories.filter(
+                category_id=selected_category
+            )
+        else:
+            self.fields["subcategory"].queryset = Subcategory.objects.none()
         self.fields["subcategory"].required = False
         self.fields["subcategory"].label = "Подкатегория (необязательно)"
         if not self.is_bound and not self.instance.pk:
