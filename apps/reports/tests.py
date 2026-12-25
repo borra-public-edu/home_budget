@@ -150,3 +150,8 @@ class ReportServiceTests(TestCase):
         self.assertIn("Зарплата", income_html)
         self.assertNotIn("Продукты", income_html)
         self.assertNotIn("Разбивка по категориям", content)
+        self.assertEqual(content.count("<th>Тип</th><th>Категория</th>"), 2)
+        self.assertIn('<span class="badge bg-danger">расход</span>', expense_html)
+        self.assertIn('<span class="badge bg-success">доход</span>', income_html)
+        self.assertNotIn('<span class="badge bg-success">доход</span>', expense_html)
+        self.assertNotIn('<span class="badge bg-danger">расход</span>', income_html)

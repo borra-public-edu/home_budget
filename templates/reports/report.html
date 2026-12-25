@@ -58,15 +58,16 @@
       <div class="card-header">Категории расходов</div>
       <div class="table-responsive">
         <table class="table mb-0">
-          <thead><tr><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
+          <thead><tr><th>Тип</th><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
           <tbody>
           {% for row in data.expense_categories %}
             <tr>
+              <td><span class="badge bg-danger">расход</span></td>
               <td>{{ row.category__name }}</td>
               <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
             </tr>
           {% empty %}
-            <tr><td colspan="2" class="text-muted p-3">Расходов за период нет.</td></tr>
+            <tr><td colspan="3" class="text-muted p-3">Расходов за период нет.</td></tr>
           {% endfor %}
           </tbody>
         </table>
@@ -78,15 +79,16 @@
       <div class="card-header">Категории доходов</div>
       <div class="table-responsive">
         <table class="table mb-0">
-          <thead><tr><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
+          <thead><tr><th>Тип</th><th>Категория</th><th class="text-end">Сумма</th></tr></thead>
           <tbody>
           {% for row in data.income_categories %}
             <tr>
+              <td><span class="badge bg-success">доход</span></td>
               <td>{{ row.category__name }}</td>
               <td class="text-end money">{{ row.total|floatformat:2 }} ₽</td>
             </tr>
           {% empty %}
-            <tr><td colspan="2" class="text-muted p-3">Доходов за период нет.</td></tr>
+            <tr><td colspan="3" class="text-muted p-3">Доходов за период нет.</td></tr>
           {% endfor %}
           </tbody>
         </table>
