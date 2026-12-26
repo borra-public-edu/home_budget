@@ -19,10 +19,19 @@ def dashboard(request):
     accounts_total = sum(
         (account.balance for account in request.user.accounts.all()), 0
     )
-    accounts = list(
-        request.user.accounts.filter(is_active=True)
-        .exclude(type=Account.Type.DEPOSIT)
-        .select_related("bank")
+    base_accounts = request.user.accounts.filter(
+        is_active=True
+    ).select_related("bank")
+    card_accounts = list(
+        base_accounts.filter(type=Account.Type.CARD)[:6]
+    )
+    cash_accounts = list(
+        base_accounts.filter(type=Account.Type.CASH)[:6]
+    )
+    other_accounts = list(
+        base_accounts.filter(
+            type__in=[Account.Type.BANK_ACCOUNT, Account.Type.OTHER]
+        )[:6]
     )
 
     deposits = list(
@@ -53,7 +62,9 @@ def dashboard(request):
         {
             "period": start,
             "totals": totals,
-            "accounts": accounts[:10],
+            "card_accounts": card_accounts,
+            "cash_accounts": cash_accounts,
+            "other_accounts": other_accounts,
             "accounts_total": accounts_total,
             "deposits": deposits[:6],
             "savings_accounts": savings_accounts[:6],

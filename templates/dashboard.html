@@ -39,6 +39,53 @@
   <div class="col-lg-7">
     <div class="card mb-4">
       <div class="card-header d-flex justify-content-between">
+        <span>Карты</span>
+        <a href="{% url 'finance_accounts:list' %}?type=card&status=active">Все карты</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Счёт</th><th>Тип</th><th>Банк</th><th class="text-end">Баланс</th></tr></thead>
+          <tbody>
+          {% for account in card_accounts %}
+            <tr>
+              <td><a href="{% url 'finance_accounts:history' account.pk %}">{{ account.display_name }}</a></td>
+              <td>{{ account.get_type_display }}</td>
+              <td>{{ account.bank|default:"—" }}</td>
+              <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-muted">Активных карт пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
+        <span>Наличные</span>
+        <a href="{% url 'finance_accounts:list' %}?type=cash&status=active">Все наличные</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm mb-0">
+          <thead><tr><th>Счёт</th><th>Тип</th><th class="text-end">Баланс</th></tr></thead>
+          <tbody>
+          {% for account in cash_accounts %}
+            <tr>
+              <td><a href="{% url 'finance_accounts:history' account.pk %}">{{ account.display_name }}</a></td>
+              <td>{{ account.get_type_display }}</td>
+              <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-muted">Активных наличных счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card mb-4">
+      <div class="card-header d-flex justify-content-between">
         <span>Счета</span>
         <a href="{% url 'finance_accounts:list' %}">Все счета</a>
       </div>
@@ -46,15 +93,15 @@
         <table class="table table-sm mb-0">
           <thead><tr><th>Счёт</th><th>Тип</th><th>Банк</th><th class="text-end">Баланс</th></tr></thead>
           <tbody>
-          {% for account in accounts %}
+          {% for account in other_accounts %}
             <tr>
-              <td>{{ account.display_name }}</td>
+              <td><a href="{% url 'finance_accounts:history' account.pk %}">{{ account.display_name }}</a></td>
               <td>{{ account.get_type_display }}</td>
               <td>{{ account.bank|default:"—" }}</td>
               <td class="text-end money">{{ account.balance|floatformat:2 }} ₽</td>
             </tr>
           {% empty %}
-            <tr><td colspan="4" class="text-muted">Активных счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
+            <tr><td colspan="4" class="text-muted">Банковских счетов и других счетов пока нет. <a href="{% url 'finance_accounts:create' %}">Создать</a></td></tr>
           {% endfor %}
           </tbody>
         </table>

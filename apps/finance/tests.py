@@ -524,13 +524,33 @@ class FinanceViewTests(TestCase):
         self.assertContains(response, "Старая категория")
         self.assertNotContains(response, "Зарплата")
 
-    def test_dashboard_accounts_block_filters_and_limits(self):
+    def test_dashboard_accounts_blocks_filter_limit_and_links(self):
         card = Account.objects.create(
             user=self.user,
-            name="Карта дашборда",
+            name="А Карта дашборда",
             type=Account.Type.CARD,
             bank=self.bank,
             number="4444",
+            is_active=True,
+        )
+        cash = Account.objects.create(
+            user=self.user,
+            name="А Наличные дашборда",
+            type=Account.Type.CASH,
+            is_active=True,
+        )
+        bank_account = Account.objects.create(
+            user=self.user,
+            name="А Банковский дашборда",
+            type=Account.Type.BANK_ACCOUNT,
+            bank=self.bank,
+            number="6666",
+            is_active=True,
+        )
+        other = Account.objects.create(
+            user=self.user,
+            name="А Другое дашборда",
+            type=Account.Type.OTHER,
             is_active=True,
         )
         deposit = Account.objects.create(
@@ -541,30 +561,122 @@ class FinanceViewTests(TestCase):
             number="5555",
             is_active=True,
         )
+        savings = Account.objects.create(
+            user=self.user,
+            name="Накопительный дашборда",
+            type=Account.Type.SAVINGS,
+            bank=self.bank,
+            number="7777",
+            is_active=True,
+        )
         closed = Account.objects.create(
             user=self.user,
             name="Закрытый счёт",
             type=Account.Type.CASH,
             is_active=False,
         )
-        for index in range(12):
+        for index in range(7):
             Account.objects.create(
                 user=self.user,
-                name=f"Счёт {index}",
+                name=f"Б Карта {index}",
+                type=Account.Type.CARD,
+                bank=self.bank,
+                number=f"10{index:02d}",
+            )
+            Account.objects.create(
+                user=self.user,
+                name=f"Б Наличные {index}",
                 type=Account.Type.CASH,
-                is_active=True,
+            )
+            Account.objects.create(
+                user=self.user,
+                name=f"Б Банковский {index}",
+                type=Account.Type.BANK_ACCOUNT,
+                bank=self.bank,
+                number=f"20{index:02d}",
             )
 
         response = self.client.get(reverse("dashboard"))
-        dashboard_accounts = response.context["accounts"]
+        content = response.content.decode()
 
-        self.assertEqual(len(dashboard_accounts), 10)
-        self.assertIn(card, dashboard_accounts)
-        self.assertNotIn(deposit, dashboard_accounts)
-        self.assertNotIn(closed, dashboard_accounts)
-        self.assertContains(response, "Карта дашборда")
-        self.assertContains(response, "Банк")
+        cards = response.context["card_accounts"]
+        cash_accounts = response.context["cash_accounts"]
+        other_accounts = response.context["other_accounts"]
+        self.assertEqual(len(cards), 6)
+        self.assertEqual(len(cash_accounts), 6)
+        self.assertEqual(len(other_accounts), 6)
+        self.assertEqual(cards[0], card)
+        self.assertEqual(cash_accounts[0], cash)
+        self.assertEqual(
+            {other_accounts[0], other_accounts[1]}, {bank_account, other}
+        )
+        for account in cards:
+            self.assertEqual(account.type, Account.Type.CARD)
+            self.assertTrue(account.is_active)
+        for account in cash_accounts:
+            self.assertEqual(account.type, Account.Type.CASH)
+            self.assertTrue(account.is_active)
+        for account in other_accounts:
+            self.assertIn(
+                account.type,
+                {Account.Type.BANK_ACCOUNT, Account.Type.OTHER},
+            )
+            self.assertTrue(account.is_active)
+        self.assertNotIn(deposit, cards + cash_accounts + other_accounts)
+        self.assertNotIn(savings, cards + cash_accounts + other_accounts)
+        self.assertNotIn(closed, cards + cash_accounts + other_accounts)
+
+        header_pos = content.index("Обзор за")
+        cards_pos = content.index("<span>Карты</span>")
+        cash_pos = content.index("<span>Наличные</span>")
+        accounts_pos = content.index("<span>Счета</span>")
+        self.assertGreater(cards_pos, header_pos)
+        self.assertLess(cards_pos, cash_pos)
+        self.assertLess(cash_pos, accounts_pos)
+        self.assertLess(accounts_pos, content.index("Последние операции"))
+
+        self.assertContains(response, "Все карты")
+        self.assertContains(response, "Все наличные")
+        self.assertContains(response, "Все счета")
+        accounts_url = reverse("finance_accounts:list")
+        self.assertContains(
+            response, f'href="{accounts_url}?type=card&status=active"'
+        )
+        self.assertContains(
+            response, f'href="{accounts_url}?type=cash&status=active"'
+        )
+        self.assertContains(response, f'href="{accounts_url}"')
+        for account in [card, cash, bank_account, other]:
+            self.assertContains(
+                response,
+                reverse("finance_accounts:history", args=[account.pk]),
+            )
+        self.assertEqual(
+            content.count(
+                '<th>Счёт</th><th>Тип</th><th>Банк</th><th class="text-end">Баланс</th>'
+            ),
+            2,
+        )
+        self.assertEqual(
+            content.count(
+                '<th>Счёт</th><th>Тип</th><th class="text-end">Баланс</th>'
+            ),
+            1,
+        )
         self.assertContains(response, self.bank.name)
+
+        filtered = self.client.get(
+            reverse("finance_accounts:list"),
+            {"type": "card", "status": "active"},
+        )
+        self.assertEqual(filtered.context["account_type"], "card")
+        self.assertEqual(filtered.context["status"], "active")
+        self.assertTrue(
+            all(
+                account.type == Account.Type.CARD and account.is_active
+                for account in filtered.context["accounts"]
+            )
+        )
 
     def test_create_category_view_sets_user(self):
         response = self.client.post(
