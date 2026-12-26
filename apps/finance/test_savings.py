@@ -1,9 +1,10 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
+from unittest.mock import patch
 
 from .models import (
     Account,
@@ -408,6 +409,69 @@ class SavingsAccountTests(TestCase):
             content,
         )
         self.assertIn(reverse("finance_accounts:savings_list"), content)
+
+    def test_dashboard_highlights_savings_payout_within_three_days(self):
+        soon = Account.objects.create(
+            user=self.user,
+            name="А Скорый накопительный",
+            type=Account.Type.SAVINGS,
+            bank=self.bank,
+            number="3333",
+            opened_at=date(2025, 12, 14),
+        )
+        soon_savings = SavingsAccount.objects.create(
+            account=soon,
+            payout_day=SavingsAccount.PayoutDay.OPENING,
+            interest_method=SavingsAccount.InterestMethod.DAILY,
+        )
+        soon_savings.rates.create(
+            rate=Decimal("10"), effective_date=date(2025, 12, 14)
+        )
+        later = Account.objects.create(
+            user=self.user,
+            name="Б Поздний накопительный",
+            type=Account.Type.SAVINGS,
+            bank=self.bank,
+            number="4444",
+            opened_at=date(2025, 12, 14),
+        )
+        later_savings = SavingsAccount.objects.create(
+            account=later,
+            payout_day=SavingsAccount.PayoutDay.OPENING,
+            interest_method=SavingsAccount.InterestMethod.DAILY,
+        )
+        later_savings.rates.create(
+            rate=Decimal("10"), effective_date=date(2025, 12, 14)
+        )
+        today = date.today()
+
+        def fake_next_payout(savings):
+            if savings.account_id == soon.pk:
+                return today + timedelta(days=2)
+            if savings.account_id == later.pk:
+                return today + timedelta(days=5)
+            return today + timedelta(days=10)
+
+        with patch(
+            "config.views.savings_next_payout",
+            side_effect=fake_next_payout,
+        ):
+            response = self.client.get(reverse("dashboard"))
+        accounts = response.context["savings_accounts"]
+        self.assertEqual(
+            [account.pk for account in accounts[:2]], [soon.pk, later.pk]
+        )
+        self.assertTrue(accounts[0].is_soon)
+        self.assertFalse(accounts[1].is_soon)
+        content = response.content.decode()
+        self.assertEqual(
+            content.count('style="background-color: #ffdb8b;"'), 1
+        )
+        style_pos = content.index('style="background-color: #ffdb8b;"')
+        soon_pos = content.index("А Скорый накопительный (3333)")
+        later_pos = content.index("Б Поздний накопительный (4444)")
+        self.assertLess(style_pos, soon_pos)
+        self.assertLess(soon_pos, later_pos)
 
     def test_savings_pages_are_private(self):
         other = User.objects.create_user("other-sav", password="pass12345")

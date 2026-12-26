@@ -39,9 +39,18 @@ def dashboard(request):
         .select_related("account__bank")
         .prefetch_related("terms")
     )
-    deposits.sort(
-        key=lambda d: (d.current_term.end_date if d.current_term else date.max)
-    )
+    for deposit in deposits:
+        term = deposit.current_term
+        deposit.next_close = term.end_date if term else None
+        deposit.days_left = (
+            (deposit.next_close - today).days
+            if deposit.next_close
+            else None
+        )
+        deposit.is_soon = (
+            deposit.days_left is not None and deposit.days_left <= 3
+        )
+    deposits.sort(key=lambda d: (d.next_close or date.max, d.pk))
 
     savings_accounts = list(
         request.user.accounts.filter(
@@ -54,6 +63,15 @@ def dashboard(request):
     )
     for savings_account in savings_accounts:
         savings_account.next_payout = savings_next_payout(savings_account.savings)
+        savings_account.days_to_payout = (
+            (savings_account.next_payout - today).days
+            if savings_account.next_payout
+            else None
+        )
+        savings_account.is_soon = (
+            savings_account.days_to_payout is not None
+            and savings_account.days_to_payout <= 3
+        )
     savings_accounts.sort(key=lambda a: (a.next_payout, a.pk))
 
     return render(
@@ -71,6 +89,6 @@ def dashboard(request):
             "budgets": budget_rows(request.user, start),
             "recent": request.user.transactions.select_related(
                 "account", "category", "subcategory"
-            )[:8],
+            )[:15],
         },
     )

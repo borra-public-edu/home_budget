@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.contrib.auth.models import User
@@ -677,6 +677,71 @@ class FinanceViewTests(TestCase):
                 for account in filtered.context["accounts"]
             )
         )
+
+    def test_dashboard_recent_operations_limit_is_15(self):
+        for index in range(20):
+            Transaction.objects.create(
+                user=self.user,
+                account=self.account,
+                category=self.category,
+                kind=Category.Kind.EXPENSE,
+                amount=Decimal("10.00"),
+                date=date.today(),
+                comment=f"Операция {index}",
+            )
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(len(response.context["recent"]), 15)
+
+    def test_dashboard_highlights_deposits_closing_within_three_days(self):
+        from apps.deposits.models import Deposit, DepositTerm
+
+        soon_account = Account.objects.create(
+            user=self.user,
+            name="Скорый вклад",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="8101",
+        )
+        soon_deposit = Deposit.objects.create(
+            user=self.user, account=soon_account, term_days=30
+        )
+        DepositTerm.objects.create(
+            deposit=soon_deposit,
+            start_date=date.today() - timedelta(days=28),
+            end_date=date.today() + timedelta(days=2),
+            interest_rate=Decimal("10"),
+        )
+        later_account = Account.objects.create(
+            user=self.user,
+            name="Поздний вклад",
+            type=Account.Type.DEPOSIT,
+            bank=self.bank,
+            number="8102",
+        )
+        later_deposit = Deposit.objects.create(
+            user=self.user, account=later_account, term_days=30
+        )
+        DepositTerm.objects.create(
+            deposit=later_deposit,
+            start_date=date.today(),
+            end_date=date.today() + timedelta(days=5),
+            interest_rate=Decimal("10"),
+        )
+
+        response = self.client.get(reverse("dashboard"))
+        deposits = response.context["deposits"]
+        self.assertTrue(deposits[0].is_soon)
+        self.assertFalse(deposits[1].is_soon)
+        content = response.content.decode()
+        self.assertIn(
+            'style="background-color: #ffdb8b;"', content
+        )
+        self.assertEqual(
+            content.count('style="background-color: #ffdb8b;"'), 1
+        )
+        soon_pos = content.index("Скорый вклад (8101)")
+        style_pos = content.index('style="background-color: #ffdb8b;"')
+        self.assertLess(style_pos, soon_pos)
 
     def test_create_category_view_sets_user(self):
         response = self.client.post(
